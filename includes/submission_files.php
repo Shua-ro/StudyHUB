@@ -1,8 +1,9 @@
 <?php
-// file attachments for classroom task submissions (several per submission).
-// rows live in classroom_submission_files, files in uploads/submissions/ under random names
-// (the folder is blocked by .htaccess) and are only served through api/submission_file.php,
-// which checks who is asking
+// file attachments for classroom task submissions (several per submission), and the files a
+// teacher attaches to the task itself (instructions, worksheets, slides).
+// rows live in classroom_submission_files / classroom_task_files, the files in uploads/submissions/
+// under random names (the folder is blocked by .htaccess) and are only served through
+// api/submission_file.php, which checks who is asking
 
 const SUBMISSION_MAX_BYTES = 10 * 1024 * 1024; // per file, 10 MB
 const SUBMISSION_MAX_FILES = 10;               // per submission
@@ -67,6 +68,56 @@ function ensure_submission_files_table($conn)
             'ALTER TABLE classroom_submissions DROP COLUMN file_path, DROP COLUMN file_name, DROP COLUMN file_size'
         );
     }
+}
+
+// files a teacher attached to a classroom task (older databases don't have the table yet)
+function ensure_task_files_table($conn)
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    mysqli_query(
+        $conn,
+        'CREATE TABLE IF NOT EXISTS classroom_task_files (
+           id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+           task_id     BIGINT UNSIGNED NOT NULL,
+           file_path   VARCHAR(255)    NOT NULL,
+           file_name   VARCHAR(255)    NOT NULL,
+           file_size   INT UNSIGNED    NOT NULL DEFAULT 0,
+           uploaded_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           PRIMARY KEY (id),
+           KEY idx_taskfile_task (task_id),
+           CONSTRAINT fk_taskfile_task FOREIGN KEY (task_id)
+             REFERENCES classroom_tasks (id) ON DELETE CASCADE
+         ) ENGINE=InnoDB'
+    );
+}
+
+// file lists (id, file_name, file_size) keyed by classroom task id
+function files_for_tasks($conn, array $taskIds)
+{
+    ensure_task_files_table($conn);
+    $ids = array_values(array_unique(array_filter(array_map('intval', $taskIds))));
+    if (!$ids) {
+        return [];
+    }
+    $res = mysqli_query(
+        $conn,
+        'SELECT id, task_id, file_name, file_size FROM classroom_task_files
+         WHERE task_id IN (' . implode(',', $ids) . ')
+         ORDER BY id ASC'
+    );
+    $out = [];
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $out[(int) $row['task_id']][] = [
+            'id'        => (int) $row['id'],
+            'file_name' => $row['file_name'],
+            'file_size' => (int) $row['file_size'],
+        ];
+    }
+    return $out;
 }
 
 // $_FILES['files'] as sent by <input multiple> / FormData 'files[]', flattened to a list
@@ -175,20 +226,29 @@ function delete_submission_file($storedName)
     }
 }
 
-// call before deleting rows that cascade to submission files, then pass the result to
-// delete_submission_file() once the delete went through.
+// call before deleting rows that cascade to submission files or the teacher's task files, then
+// pass the result to delete_submission_file() once the delete went through.
 // $whereSql filters classroom_tasks ct / classrooms c, e.g. 'ct.id = ?'
 function collect_submission_files($conn, $whereSql, $types, $params)
 {
     ensure_submission_files_table($conn);
+    ensure_task_files_table($conn);
     $stmt = mysqli_prepare(
         $conn,
         'SELECT f.file_path FROM classroom_submission_files f
          INNER JOIN classroom_submissions cs ON cs.id = f.submission_id
          INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
          INNER JOIN classrooms c ON c.id = ct.classroom_id
+         WHERE ' . $whereSql . '
+         UNION ALL
+         SELECT tf.file_path FROM classroom_task_files tf
+         INNER JOIN classroom_tasks ct ON ct.id = tf.task_id
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
          WHERE ' . $whereSql
     );
+    // the filter appears twice, so its values do too
+    $params = array_merge($params, $params);
+    $types .= $types;
     mysqli_stmt_bind_param($stmt, $types, ...$params);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);

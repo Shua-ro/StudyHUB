@@ -686,7 +686,9 @@ form {
   gap: var(--space-3);
 }
 
-label {
+/* .tc-label: a label for a group of controls (like the task form's file box) */
+label,
+.tc-label {
   display: block;
   margin-bottom: 6px;
   color: var(--text-2);
@@ -4261,6 +4263,17 @@ body.focus-mode #focus > h2 {
 
 .tc-dialog .dialog-header {
   margin-bottom: 0;
+}
+
+/* a task file the teacher marked for removal in Edit task (Undo brings it back) */
+.ctask-file-chip.is-removed {
+  background: transparent;
+  border-style: dashed;
+}
+
+.ctask-file-chip.is-removed .ctask-file-name {
+  color: var(--text-3);
+  text-decoration: line-through;
 }
 
 .tc-confirm-text {

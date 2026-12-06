@@ -107,6 +107,16 @@
     });
   }
 
+  // multipart, for a task with files attached
+  function postForm(url, formData) {
+    return fetch(url, { method: "POST", credentials: "same-origin", body: formData }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        if (!res.ok || !data || !data.ok) throw new Error((data && data.message) || "Something went wrong.");
+        return data;
+      });
+    });
+  }
+
   function loadAll() {
     var classUrl = CLASS_API + (state.query ? "?q=" + encodeURIComponent(state.query) : "");
     return Promise.all([getJson(classUrl), getJson(TASK_API)])
@@ -343,6 +353,8 @@
       '      <input id="tc-task-max" name="max_score" type="number" min="1" max="1000" step="1" value="100" required /></div>' +
       '    <div class="tc-field tc-field--full"><label for="tc-task-desc">Instructions</label>' +
       '      <textarea id="tc-task-desc" name="description" rows="4" required placeholder="What should students submit?"></textarea></div>' +
+      '    <div class="tc-field tc-field--full"><span class="tc-label" id="tc-task-files-label">Files for students <span class="tc-optional">optional</span></span>' +
+      '      <div data-tc-task-files role="group" aria-labelledby="tc-task-files-label"></div></div>' +
       '    <p class="form-message is-error tc-field--full" role="alert" hidden></p>' +
       '    <div class="tc-form-actions">' +
       '      <button type="button" class="btn" data-tc-collapse="task">Cancel</button>' +
@@ -401,6 +413,7 @@
               '    <h4 class="tc-task-title">' + esc(t.title) + "</h4>" +
               '    <div class="tc-task-meta">' + duePill(t.due_date) + '<span class="tc-pill">' + esc(points(t.max_score)) + "</span></div>" +
               '    <p class="tc-task-desc">' + esc(t.description) + "</p>" +
+              (window.classroomTasks ? window.classroomTasks.attachmentsHtml(t, "Files for students") : "") +
               "  </div>" +
               '  <div class="tc-task-side">' +
               '    <div class="tc-progress" aria-label="' + turnedIn + " of " + total + ' students turned in">' +
@@ -410,6 +423,8 @@
               '    <div class="tc-task-actions">' +
               '      <button type="button" class="btn tc-btn-sm" data-tc-review="' + esc(c.id) + '"' + (turnedIn ? "" : " disabled") + ">" +
                      (toReview ? toReview + " to review" : "View submissions") + "</button>" +
+              '      <button type="button" class="tc-icon-btn" data-tc-edit-task="' + esc(t.id) +
+                     '" aria-label="Edit task: ' + esc(t.title) + '">' + icon("edit") + "</button>" +
               '      <button type="button" class="tc-icon-btn tc-icon-btn--danger" data-tc-delete-task="' + esc(t.id) +
                      '" aria-label="Delete task: ' + esc(t.title) + '">' + icon("trash") + "</button>" +
               "    </div>" +
@@ -530,6 +545,14 @@
     var form = document.querySelector('[data-tc-form="' + kind + '"]');
     if (!form) return;
     form.hidden = false;
+    // the task form's file box (the form is rebuilt on every render, so is the picker)
+    var filesBox = form.querySelector("[data-tc-task-files]");
+    if (filesBox && window.classroomTasks && !filesBox.dataset.ready) {
+      filesBox.dataset.ready = "1";
+      state.taskFiles = window.classroomTasks.filePicker(filesBox, function (message) {
+        formError(form, message);
+      });
+    }
     var trigger = document.querySelector('[data-tc-expand="' + kind + '"]');
     if (trigger) trigger.hidden = true;   // the open form replaces its button
     var first = form.querySelector("input, textarea");
@@ -541,6 +564,7 @@
     if (!form) return;
     form.reset();
     formError(form, "");
+    if (kind === "task" && state.taskFiles) state.taskFiles.reset();
     form.hidden = true;
     var trigger = document.querySelector('[data-tc-expand="' + kind + '"]');
     if (trigger) {
@@ -588,8 +612,18 @@
     if (!(Number(data.max_score) >= 1)) return fieldError(form, f.max_score, "Points must be at least 1.");
     if (!data.description) return fieldError(form, f.description, "Add instructions so students know what to submit.");
     formError(form, "");
-    busy(form, true, "Assigning…");
-    post(TASK_API, data)
+    var files = state.taskFiles ? state.taskFiles.files() : [];
+    var request;
+    if (files.length) {
+      var body = new FormData();
+      Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+      files.forEach(function (file) { body.append("files[]", file); });
+      request = postForm(TASK_API, body);
+    } else {
+      request = post(TASK_API, data);
+    }
+    busy(form, true, files.length ? "Uploading…" : "Assigning…");
+    request
       .then(function () {
         toast("Task assigned.");
         state.tab = "classwork";
@@ -696,6 +730,118 @@
     });
   }
 
+  // edit a posted task: details, keep or remove its files, add new ones
+  function editTaskDialog(t) {
+    var removed = [];
+    var files = Array.isArray(t.attachments) ? t.attachments : [];
+    var fileRows = files
+      .map(function (f) {
+        return (
+          '<div class="ctask-file-chip" data-tc-file-row="' + esc(f.id) + '">' +
+          '<span class="ctask-file-name">' + esc(f.file_name) + "</span>" +
+          '<button type="button" class="classroom-button" data-tc-file-toggle="' + esc(f.id) +
+          '" aria-label="Remove ' + esc(f.file_name) + '">Remove</button></div>'
+        );
+      })
+      .join("");
+    openDialog({
+      title: "Edit task",
+      subtitle: "Students see the changes right away. A new due date, new files or new instructions also notify them.",
+      saveLabel: "Save changes",
+      fieldsHtml:
+        '<div class="tc-field tc-field--full"><label for="tc-e-title">Title</label>' +
+        '<input id="tc-e-title" maxlength="150" required value="' + esc(t.title) + '" /></div>' +
+        '<div class="tc-field"><label for="tc-e-due">Due date <span class="tc-optional">optional</span></label>' +
+        '<input id="tc-e-due" type="date" value="' + esc(t.due_date || "") + '" /></div>' +
+        '<div class="tc-field"><label for="tc-e-max">Points</label>' +
+        '<input id="tc-e-max" type="number" min="1" max="1000" step="1" required value="' + esc(String(Number(t.max_score) || 100)) + '" /></div>' +
+        '<div class="tc-field tc-field--full"><label for="tc-e-desc">Instructions</label>' +
+        '<textarea id="tc-e-desc" rows="4" required>' + esc(t.description) + "</textarea></div>" +
+        (files.length
+          ? '<div class="tc-field tc-field--full"><span class="tc-label">Attached files</span>' +
+            '<div class="ctask-file-list" data-tc-file-list>' + fileRows + "</div></div>"
+          : "") +
+        '<div class="tc-field tc-field--full"><span class="tc-label" id="tc-e-files-label">' +
+        (files.length ? "Add files" : "Files for students") + ' <span class="tc-optional">optional</span></span>' +
+        '<div data-tc-edit-files role="group" aria-labelledby="tc-e-files-label"></div></div>',
+      onSave: function () {
+        var title = $("tc-e-title").value.trim();
+        var maxScore = $("tc-e-max").value;
+        var description = $("tc-e-desc").value.trim();
+        if (!title) return dialogFail("Give the task a title.");
+        if (!(Number(maxScore) >= 1)) return dialogFail("Points must be at least 1.");
+        if (!description) return dialogFail("Add instructions so students know what to submit.");
+
+        var data = {
+          action: "update_task",
+          id: Number(t.id),
+          title: title,
+          due_date: $("tc-e-due").value,
+          max_score: maxScore,
+          description: description
+        };
+        var added = picker ? picker.files() : [];
+        var request;
+        if (added.length) {
+          var body = new FormData();
+          Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+          removed.forEach(function (id) { body.append("remove_files[]", id); });
+          added.forEach(function (file) { body.append("files[]", file); });
+          $("tc-dialog-save").textContent = "Uploading…";
+          request = postForm(TASK_API, body);
+        } else {
+          data.remove_files = removed;
+          request = post(TASK_API, data);
+        }
+        return request
+          .then(function () {
+            closeDialog();
+            toast("Task updated.");
+            syncOtherPages();
+            return loadAll();
+          })
+          .catch(function (err) {
+            $("tc-dialog-save").textContent = "Save changes";
+            throw err;
+          });
+      }
+    });
+
+    // Remove toggles to Undo, so a misclick is easy to take back
+    var list = document.querySelector("[data-tc-file-list]");
+    if (list) {
+      list.addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-tc-file-toggle]");
+        if (!btn) return;
+        var id = Number(btn.getAttribute("data-tc-file-toggle"));
+        var row = btn.closest("[data-tc-file-row]");
+        var name = row.querySelector(".ctask-file-name");
+        var i = removed.indexOf(id);
+        if (i === -1) removed.push(id);
+        else removed.splice(i, 1);
+        var gone = i === -1;
+        row.classList.toggle("is-removed", gone);
+        btn.textContent = gone ? "Undo" : "Remove";
+        btn.setAttribute("aria-label", (gone ? "Keep " : "Remove ") + name.textContent);
+        name.setAttribute("aria-label", name.textContent + (gone ? " (will be removed)" : ""));
+        if (picker) picker.refresh();   // the file count and limit change
+      });
+    }
+    var box = document.querySelector("[data-tc-edit-files]");
+    var picker = box && window.classroomTasks
+      ? window.classroomTasks.filePicker(
+          box,
+          function (message) {
+            var el = $("tc-dialog-error");
+            el.textContent = message;
+            el.hidden = !message;
+          },
+          // files the task keeps count toward its 10
+          function () { return files.length - removed.length; }
+        )
+      : null;
+  }
+
   function confirmDialog(title, message, saveLabel, run) {
     openDialog({
       title: title,
@@ -783,6 +929,12 @@
             return loadAll();
           });
         });
+      }
+
+      if (el.hasAttribute("data-tc-edit-task")) {
+        var editing = state.tasks.find(function (x) { return String(x.id) === el.getAttribute("data-tc-edit-task"); });
+        if (editing) editTaskDialog(editing);
+        return;
       }
 
       if (el.hasAttribute("data-tc-delete-task")) {

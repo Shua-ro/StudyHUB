@@ -230,8 +230,144 @@
     return "";
   }
 
+  // ids starting with "t" are files the teacher attached to a task (see attachmentsOf),
+  // the rest are students' submission files
   function fileUrl(id, inline) {
-    return "api/submission_file.php?id=" + encodeURIComponent(id) + (inline ? "&inline=1" : "");
+    var s = String(id);
+    var query = s.charAt(0) === "t" ? "task_file=" + encodeURIComponent(s.slice(1)) : "id=" + encodeURIComponent(s);
+    return "api/submission_file.php?" + query + (inline ? "&inline=1" : "");
+  }
+
+  // the teacher's files on a task, with ids the viewer can't mix up with submission files
+  function attachmentsOf(t) {
+    return (Array.isArray(t && t.attachments) ? t.attachments : []).map(function (f) {
+      return { id: "t" + f.id, file_name: f.file_name, file_size: f.file_size };
+    });
+  }
+
+  // "Files from your teacher" block on a task, or "" when there are none
+  function attachmentsHtml(t, label, max) {
+    var files = attachmentsOf(t);
+    if (!files.length) return "";
+    return (
+      '<div class="ctask-block"><p class="ctask-block-label">' + escapeHtml(label) +
+      "<span>" + files.length + (files.length === 1 ? " file" : " files") + "</span></p>" +
+      fileLinksHtml(files, max) +
+      "</div>"
+    );
+  }
+
+  // a "drag files here or browse" box with a list of picked files, for any form.
+  // returns { files(): File[], reset(), refresh() }. onError(message) shows problems ("" clears them).
+  // existing(): how many files the thing already has (Edit task), so the 10-file limit counts them too;
+  // call refresh() when that number changes
+  function createFilePicker(container, onError, existing) {
+    var already = function () { return existing ? Math.max(0, existing()) : 0; };
+    var overLimit = false;
+    var inputId = "ctask-picker-" + Math.random().toString(36).slice(2, 8);
+    var picked = [];
+    container.innerHTML =
+      '<div class="ctask-dropzone" role="button" tabindex="0" aria-describedby="' + inputId + '-hint">' +
+      '  <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>' +
+      "  <div><strong>Drag files here</strong> or click to browse</div>" +
+      '  <div class="section-note" id="' + inputId + '-hint"></div>' +
+      "</div>" +
+      '<input id="' + inputId + '" type="file" multiple hidden accept="' +
+      ALLOWED_EXT.map(function (e) { return "." + e; }).join(",") + '" />' +
+      '<div class="ctask-file-list"></div>';
+    var dropzone = container.querySelector(".ctask-dropzone");
+    var input = container.querySelector("input[type=file]");
+    var list = container.querySelector(".ctask-file-list");
+    var hint = byId(inputId + "-hint");
+
+    function render() {
+      list.innerHTML = picked
+        .map(function (f, i) {
+          return (
+            '<div class="ctask-file-chip"><span class="ctask-file-name">' + escapeHtml(f.name) +
+            ' <span class="section-note">(' + formatBytes(f.size) + ")</span></span>" +
+            '<button type="button" class="classroom-button" data-picker-remove="' + i +
+            '" aria-label="Remove ' + escapeHtml(f.name) + '">Remove</button></div>'
+          );
+        })
+        .join("");
+      var total = already() + picked.length;
+      dropzone.hidden = total >= MAX_FILES;
+      dropzone.setAttribute("aria-label", "Choose files to attach, or drag them here");
+      hint.textContent =
+        "PDF, Word, PowerPoint, Excel, images, code or ZIP · up to 10 MB each" +
+        (total ? " · " + total + " of " + MAX_FILES + " files" : "");
+      // removing an existing file can leave too many new ones picked
+      if (total > MAX_FILES) {
+        overLimit = true;
+        onError("A task can have up to " + MAX_FILES + " files. Remove " + (total - MAX_FILES) + " or put them in a ZIP.");
+      } else if (overLimit) {
+        overLimit = false;
+        onError("");
+      }
+    }
+
+    function take(fileList) {
+      var problems = [];
+      var bytes = picked.reduce(function (sum, f) { return sum + f.size; }, 0);
+      Array.prototype.slice.call(fileList || []).forEach(function (file) {
+        var problem = checkFile(file);
+        if (!problem && already() + picked.length >= MAX_FILES) problem = "You can attach up to " + MAX_FILES + " files. Put the rest in a ZIP.";
+        if (!problem && bytes + file.size > MAX_BATCH_BYTES) problem = "That's too much to upload at once (35 MB max). Put some files in a ZIP or share a link instead.";
+        var dup = picked.some(function (f) { return f.name === file.name && f.size === file.size; });
+        if (problem) {
+          if (problems.indexOf(problem) === -1) problems.push(problem);
+        } else if (!dup) {
+          picked.push(file);
+          bytes += file.size;
+        }
+      });
+      onError(problems.join(" "));
+      render();
+    }
+
+    dropzone.addEventListener("click", function () { input.click(); });
+    dropzone.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        input.click();
+      }
+    });
+    input.addEventListener("change", function () {
+      take(input.files);
+      input.value = "";
+    });
+    ["dragenter", "dragover"].forEach(function (evt) {
+      dropzone.addEventListener(evt, function (e) {
+        e.preventDefault();
+        dropzone.classList.add("is-dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach(function (evt) {
+      dropzone.addEventListener(evt, function (e) {
+        e.preventDefault();
+        dropzone.classList.remove("is-dragover");
+      });
+    });
+    dropzone.addEventListener("drop", function (e) { take(e.dataTransfer && e.dataTransfer.files); });
+    list.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-picker-remove]");
+      if (!btn) return;
+      picked.splice(Number(btn.getAttribute("data-picker-remove")), 1);
+      onError("");
+      render();
+      (list.querySelector("[data-picker-remove]") || dropzone).focus();
+    });
+    render();
+
+    return {
+      files: function () { return picked.slice(); },
+      reset: function () {
+        picked = [];
+        render();
+      },
+      refresh: render
+    };
   }
 
   // f = { id, file_name, file_size } from the API. group = ids the viewer can flip through.
@@ -1328,7 +1464,10 @@
 
       return {
         head: "<div><h4>" + escapeHtml(t.title) + '</h4><p class="ctask-meta">' + meta + "</p></div>" + statusPill,
-        body: (t.description ? '<p class="ctask-desc">' + escapeHtml(t.description) + "</p>" : "") + workHtml + feedbackHtml + actionHtml
+        body:
+          (t.description ? '<p class="ctask-desc">' + escapeHtml(t.description) + "</p>" : "") +
+          attachmentsHtml(t, "From your teacher", FILES_SHOWN) +
+          workHtml + feedbackHtml + actionHtml
       };
     }
 
@@ -1511,6 +1650,7 @@
             '  <div class="section-note" style="margin-bottom:0.25rem;">Instructions</div>',
             "  <div>" + escapeHtml(target.description) + "</div>",
             "</div>",
+            attachmentsHtml(target, "From your teacher"),
             '<p class="section-note" style="margin:0;">Type an answer, attach files, or both. You need at least one.</p>',
             "<div>",
             '  <label for="ctask-modal-submission">Your answer, notes, or link</label>',
@@ -1727,6 +1867,9 @@
       });
     },
     openPreview: openPreview,
+    // teacher_classroom.js: the task form's file picker and the files on a task card
+    filePicker: createFilePicker,
+    attachmentsHtml: attachmentsHtml,
     showSubmissions: function (classId) {
       taskState.subClassFilter = classId ? String(classId) : "";
       taskState.subStatusFilter = "";

@@ -348,6 +348,13 @@ try {
             unset($row);
         }
 
+        // what the teacher attached to each task (instructions, worksheets, slides)
+        $filesByTask = files_for_tasks($conn, array_column($tasks, 'id'));
+        foreach ($tasks as &$row) {
+            $row['attachments'] = $filesByTask[(int) $row['id']] ?? [];
+        }
+        unset($row);
+
         reply([
             'ok'          => true,
             'role'        => $role,
@@ -409,6 +416,19 @@ try {
                 reply(['ok' => false, 'message' => 'Max score must be between 1 and 1000.'], 400);
             }
 
+            // files for the students (a long PDF of instructions, a worksheet, slides)
+            $uploads = uploaded_files_list('files');
+            if (count($uploads) > SUBMISSION_MAX_FILES) {
+                reply(['ok' => false, 'message' => 'You can attach up to ' . SUBMISSION_MAX_FILES . ' files. Put the rest in a ZIP.'], 400);
+            }
+            try {
+                foreach ($uploads as $up) {
+                    check_submission_upload($up);
+                }
+            } catch (InvalidArgumentException $e) {
+                reply(['ok' => false, 'message' => $e->getMessage()], 400);
+            }
+
             if (!in_array($role, ['admin', 'super_admin'], true)) {
                 $ownRows = fetch_all_rows(
                     $conn,
@@ -421,15 +441,39 @@ try {
                 }
             }
 
-            $ins = run_exec(
-                $conn,
-                'INSERT INTO classroom_tasks (classroom_id, teacher_id, title, description, due_date, max_score)
-                 VALUES (?, ?, ?, ?, ?, ?)',
-                'iisssd',
-                [$classroomId, $userId, $title, $description, $dueDate, $maxScore]
-            );
+            // the task and its files together: a failed upload doesn't leave a task without them
+            ensure_task_files_table($conn);
+            $stored = [];
+            mysqli_begin_transaction($conn);
+            try {
+                $ins = run_exec(
+                    $conn,
+                    'INSERT INTO classroom_tasks (classroom_id, teacher_id, title, description, due_date, max_score)
+                     VALUES (?, ?, ?, ?, ?, ?)',
+                    'iisssd',
+                    [$classroomId, $userId, $title, $description, $dueDate, $maxScore]
+                );
+                $newId = (int) $ins['insert_id'];
 
-            $newId = (int) $ins['insert_id'];
+                foreach ($uploads as $up) {
+                    $file = store_submission_upload($up);
+                    $stored[] = $file[0];
+                    run_exec(
+                        $conn,
+                        'INSERT INTO classroom_task_files (task_id, file_path, file_name, file_size) VALUES (?, ?, ?, ?)',
+                        'issi',
+                        [$newId, $file[0], $file[1], $file[2]]
+                    );
+                }
+                mysqli_commit($conn);
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                foreach ($stored as $f) {
+                    delete_submission_file($f);
+                }
+                throw $e;
+            }
+
             write_audit($conn, $userId, 'CREATE', 'classroom_task', 'CTASK-' . $newId, $title);
 
             sync_class_tasks_for($conn, class_student_ids($conn, $classroomId));   // into each student's Tasks list
@@ -440,13 +484,145 @@ try {
                 class_student_ids($conn, $classroomId),
                 'task_assigned',
                 'New task in ' . ($class[0]['title'] ?? 'your class') . ': ' . $title,
-                $dueDate ? 'Due ' . date('M j, Y', strtotime($dueDate)) : 'No due date',
+                ($dueDate ? 'Due ' . date('M j, Y', strtotime($dueDate)) : 'No due date')
+                    . ($uploads ? ' · ' . count($uploads) . (count($uploads) === 1 ? ' file' : ' files') : ''),
                 'student-classroom',
                 $userId,
                 'classroom_task',
                 'CTASK-' . $newId
             );
             reply(['ok' => true, 'id' => $newId, 'message' => 'Classroom task assigned!']);
+        }
+
+        // the teacher changes a posted task: details, and files added / removed.
+        // multipart when there are new files, JSON otherwise
+        if ($action === 'update_task') {
+            if (!$isStaff) {
+                reply(['ok' => false, 'message' => 'Only teachers or admins can edit tasks.'], 403);
+            }
+
+            $taskId      = (int) ($in['id'] ?? 0);
+            $title       = mb_substr(trim((string) ($in['title'] ?? '')), 0, 150);
+            $description = trim((string) ($in['description'] ?? ''));
+            $dueDate     = clean_date_or_null($in['due_date'] ?? '');
+            $maxScore    = isset($in['max_score']) && $in['max_score'] !== '' ? (float) $in['max_score'] : 0.0;
+            $removeIds   = array_values(array_filter(array_map('intval', (array) ($in['remove_files'] ?? []))));
+            $uploads     = uploaded_files_list('files');
+
+            $isAdminRole = in_array($role, ['admin', 'super_admin'], true);
+            $found = fetch_all_rows(
+                $conn,
+                'SELECT ct.id, ct.classroom_id, ct.title, ct.description, ct.due_date, c.title AS class_title
+                 FROM classroom_tasks ct INNER JOIN classrooms c ON c.id = ct.classroom_id
+                 WHERE ct.id = ?' . ($isAdminRole ? '' : ' AND c.teacher_id = ?') . ' LIMIT 1',
+                $isAdminRole ? 'i' : 'ii',
+                $isAdminRole ? [$taskId] : [$taskId, $userId]
+            );
+            if (!$found) {
+                reply(['ok' => false, 'message' => 'Task not found or not owned by you.'], 404);
+            }
+            $old = $found[0];
+
+            if ($title === '') {
+                reply(['ok' => false, 'message' => 'Task title is required.'], 400);
+            }
+            if ($description === '') {
+                reply(['ok' => false, 'message' => 'Task instructions are required.'], 400);
+            }
+            if ($dueDate === false) {
+                reply(['ok' => false, 'message' => 'Due date must be YYYY-MM-DD.'], 400);
+            }
+            if ($maxScore <= 0 || $maxScore > 1000) {
+                reply(['ok' => false, 'message' => 'Points must be between 1 and 1000.'], 400);
+            }
+            // grades already given can't end up above the new maximum
+            $topScore = fetch_all_rows($conn,
+                "SELECT MAX(score) AS top FROM classroom_submissions WHERE task_id = ? AND status = 'graded'", 'i', [$taskId]);
+            if ($topScore && $topScore[0]['top'] !== null && (float) $topScore[0]['top'] > $maxScore) {
+                reply(['ok' => false, 'message' => 'A student already has ' . score_text($topScore[0]['top'])
+                    . ' points on this task, so points can\'t go below that.'], 400);
+            }
+
+            ensure_task_files_table($conn);
+            $current = fetch_all_rows($conn, 'SELECT id, file_path FROM classroom_task_files WHERE task_id = ?', 'i', [$taskId]);
+            $removed = array_values(array_filter($current, fn ($f) => in_array((int) $f['id'], $removeIds, true)));
+            if (count($current) - count($removed) + count($uploads) > SUBMISSION_MAX_FILES) {
+                reply(['ok' => false, 'message' => 'A task can have up to ' . SUBMISSION_MAX_FILES . ' files. Remove some, or put them in a ZIP.'], 400);
+            }
+            try {
+                foreach ($uploads as $up) {
+                    check_submission_upload($up);
+                }
+            } catch (InvalidArgumentException $e) {
+                reply(['ok' => false, 'message' => $e->getMessage()], 400);
+            }
+
+            $stored = [];
+            mysqli_begin_transaction($conn);
+            try {
+                run_exec(
+                    $conn,
+                    'UPDATE classroom_tasks SET title = ?, description = ?, due_date = ?, max_score = ? WHERE id = ?',
+                    'sssdi',
+                    [$title, $description, $dueDate, $maxScore, $taskId]
+                );
+                foreach ($removed as $f) {
+                    run_exec($conn, 'DELETE FROM classroom_task_files WHERE id = ? AND task_id = ?', 'ii', [(int) $f['id'], $taskId]);
+                }
+                foreach ($uploads as $up) {
+                    $file = store_submission_upload($up);
+                    $stored[] = $file[0];
+                    run_exec(
+                        $conn,
+                        'INSERT INTO classroom_task_files (task_id, file_path, file_name, file_size) VALUES (?, ?, ?, ?)',
+                        'issi',
+                        [$taskId, $file[0], $file[1], $file[2]]
+                    );
+                }
+                mysqli_commit($conn);
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                foreach ($stored as $f) {
+                    delete_submission_file($f);
+                }
+                throw $e;
+            }
+            foreach ($removed as $f) {
+                delete_submission_file($f['file_path']);
+            }
+
+            $classroomId = (int) $old['classroom_id'];
+            $students = class_student_ids($conn, $classroomId);
+            sync_class_tasks_for($conn, $students);   // title and due date in their Tasks lists
+
+            $changes = [];
+            if ($old['due_date'] !== $dueDate) {
+                $changes[] = $dueDate ? 'Now due ' . date('M j, Y', strtotime($dueDate)) : 'No due date now';
+            }
+            if ($uploads) {
+                $changes[] = count($uploads) . (count($uploads) === 1 ? ' new file' : ' new files');
+            }
+            if ($old['description'] !== $description) {
+                $changes[] = 'Instructions changed';
+            }
+            write_audit($conn, $userId, 'UPDATE', 'classroom_task', 'CTASK-' . $taskId,
+                $title . ($changes ? ' (' . implode(', ', $changes) . ')' : ''));
+
+            // students hear about what changes their work; a renamed title or new points alone doesn't
+            if ($changes) {
+                notify_users(
+                    $conn,
+                    $students,
+                    'task_assigned',
+                    'Task updated in ' . $old['class_title'] . ': ' . $title,
+                    implode(' · ', $changes),
+                    'student-classroom',
+                    $userId,
+                    'classroom_task',
+                    'CTASK-' . $taskId
+                );
+            }
+            reply(['ok' => true, 'message' => 'Task updated.']);
         }
 
         if ($action === 'delete_task') {

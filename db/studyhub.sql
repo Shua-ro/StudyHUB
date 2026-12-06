@@ -269,6 +269,21 @@ CREATE TABLE IF NOT EXISTS classroom_submission_files (
     REFERENCES classroom_submissions (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- files a teacher attaches to a classroom task (instructions, worksheets, slides);
+-- stored next to the submission files in uploads/submissions/
+CREATE TABLE IF NOT EXISTS classroom_task_files (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  task_id     BIGINT UNSIGNED NOT NULL,
+  file_path   VARCHAR(255)    NOT NULL,
+  file_name   VARCHAR(255)    NOT NULL,
+  file_size   INT UNSIGNED    NOT NULL DEFAULT 0,
+  uploaded_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_taskfile_task (task_id),
+  CONSTRAINT fk_taskfile_task FOREIGN KEY (task_id)
+    REFERENCES classroom_tasks (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- the bell in the header. link = the page section the notification opens.
 -- (user, type, entity) keeps one unread notification per thing: see includes/notifications.php
 CREATE TABLE IF NOT EXISTS notifications (
