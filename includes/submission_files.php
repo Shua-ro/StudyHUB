@@ -133,6 +133,36 @@ function store_submission_upload(array $file)
     return [$stored, $original, (int) $file['size']];
 }
 
+// extensions the in-page preview can show, by kind. keep in sync with PREVIEW_KINDS in js/classroom_tasks.js
+const SUBMISSION_PREVIEW_IMAGE = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg',
+                                  'gif' => 'image/gif', 'webp' => 'image/webp'];
+const SUBMISSION_PREVIEW_TEXT  = ['txt', 'md', 'csv', 'json', 'py', 'java', 'c', 'cpp', 'h', 'cs',
+                                  'js', 'ts', 'html', 'css', 'php', 'sql'];
+
+// Content-Type to show a stored file inline with, or null if it should only be downloaded.
+// the extension comes from the stored name (which we generated), and the real contents have
+// to agree, so a renamed file can't sneak through as an image or PDF
+function submission_preview_type($path)
+{
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    $sniffed = function_exists('finfo_open')
+        ? (string) finfo_file(finfo_open(FILEINFO_MIME_TYPE), $path)
+        : '';
+
+    if (isset(SUBMISSION_PREVIEW_IMAGE[$ext])) {
+        $mime = SUBMISSION_PREVIEW_IMAGE[$ext];
+        return $sniffed === $mime ? $mime : null;
+    }
+    if ($ext === 'pdf') {
+        return $sniffed === 'application/pdf' ? 'application/pdf' : null;
+    }
+    if (in_array($ext, SUBMISSION_PREVIEW_TEXT, true)) {
+        // code and html are shown as plain text, never run or rendered
+        return 'text/plain; charset=utf-8';
+    }
+    return null;
+}
+
 function delete_submission_file($storedName)
 {
     $storedName = basename((string) $storedName);

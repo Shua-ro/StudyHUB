@@ -57,7 +57,27 @@
       ".ctask-file-chip { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.5rem 0.8rem; border-radius:10px; background:rgba(46,229,157,0.08); border:1px solid rgba(46,229,157,0.3); }",
       ".ctask-file-chip .ctask-file-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }",
       ".ctask-file-links { display:flex; flex-direction:column; gap:0.25rem; }",
-      ".ctask-file-link { color:#2ee59d; text-decoration:underline; word-break:break-all; }"
+      ".ctask-file-link { color:#2ee59d; text-decoration:underline; word-break:break-all; }",
+      ".ctask-thumbs { display:flex; flex-wrap:wrap; gap:0.45rem; margin:0.35rem 0; }",
+      ".ctask-thumb { width:72px; height:72px; padding:0; border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.04); cursor:zoom-in; }",
+      ".ctask-thumb:hover, .ctask-thumb:focus-visible { border-color:#2ee59d; outline:none; }",
+      ".ctask-thumb img { width:100%; height:100%; object-fit:cover; display:block; }",
+      "#ctask-preview { position:fixed; inset:0; z-index:10001; background:rgba(0,0,0,0.88); display:flex; flex-direction:column; }",
+      "#ctask-preview[hidden] { display:none; }",
+      ".ctask-pv-bar { display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1rem; background:rgba(0,0,0,0.5); border-bottom:1px solid rgba(255,255,255,0.1); }",
+      ".ctask-pv-title { flex:1; min-width:0; }",
+      ".ctask-pv-name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }",
+      ".ctask-pv-actions { display:flex; gap:0.5rem; flex-shrink:0; }",
+      ".ctask-pv-actions a { text-decoration:none; }",
+      ".ctask-pv-stage { position:relative; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:1rem 3.5rem; }",
+      ".ctask-pv-stage img { max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; background:repeating-conic-gradient(#2a2a2a 0 25%, #333 0 50%) 0 0/20px 20px; }",
+      ".ctask-pv-stage iframe { width:100%; height:100%; border:0; border-radius:6px; background:#fff; }",
+      ".ctask-pv-stage pre { width:100%; height:100%; margin:0; overflow:auto; padding:1rem; border-radius:8px; background:#0d1117; color:#e6edf3; font-size:0.85rem; line-height:1.5; white-space:pre-wrap; word-break:break-word; tab-size:4; }",
+      ".ctask-pv-msg { text-align:center; display:grid; gap:0.6rem; justify-items:center; max-width:420px; }",
+      ".ctask-pv-nav { position:absolute; top:50%; transform:translateY(-50%); width:2.6rem; height:2.6rem; border-radius:999px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.55); color:#fff; font-size:1.3rem; cursor:pointer; }",
+      ".ctask-pv-nav:hover, .ctask-pv-nav:focus-visible { border-color:#2ee59d; outline:none; }",
+      ".ctask-pv-prev { left:0.6rem; } .ctask-pv-next { right:0.6rem; }",
+      "@media (max-width: 640px) { .ctask-pv-stage { padding:0.5rem; } .ctask-pv-nav { top:auto; bottom:0.75rem; transform:none; } .ctask-pv-actions .ctask-pv-newtab { display:none; } }"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -125,12 +145,42 @@
     return (n / (1024 * 1024)).toFixed(1) + " MB";
   }
 
-  // f = { id, file_name, file_size } from the API
-  function fileLinkHtml(f) {
+  // which files the in-page viewer can show. keep in sync with includes/submission_files.php
+  var PREVIEW_IMAGE = ["png", "jpg", "jpeg", "gif", "webp"];
+  var PREVIEW_TEXT = ["txt", "md", "csv", "json", "py", "java", "c", "cpp", "h", "cs", "js", "ts", "html", "css", "php", "sql"];
+  var TEXT_PREVIEW_LIMIT = 300000; // characters
+
+  // every attachment rendered so far, by id, so the viewer knows names/sizes
+  var fileRegistry = {};
+
+  function fileExt(name) {
+    var s = String(name || "");
+    return s.indexOf(".") === -1 ? "" : s.split(".").pop().toLowerCase();
+  }
+
+  function previewKind(name) {
+    var ext = fileExt(name);
+    if (PREVIEW_IMAGE.indexOf(ext) !== -1) return "image";
+    if (ext === "pdf") return "pdf";
+    if (PREVIEW_TEXT.indexOf(ext) !== -1) return "text";
+    return "";
+  }
+
+  function fileUrl(id, inline) {
+    return "api/submission_file.php?id=" + encodeURIComponent(id) + (inline ? "&inline=1" : "");
+  }
+
+  // f = { id, file_name, file_size } from the API. group = ids the viewer can flip through
+  function fileLinkHtml(f, group) {
     if (!f || !f.id) return "";
+    fileRegistry[f.id] = f;
     return (
-      '<span><a class="ctask-file-link" href="api/submission_file.php?id=' +
-      encodeURIComponent(f.id) +
+      '<span><a class="ctask-file-link" href="' +
+      fileUrl(f.id, false) +
+      '" data-preview-file="' +
+      escapeHtml(f.id) +
+      '" data-preview-group="' +
+      escapeHtml((group || [f.id]).join(",")) +
       '">📎 ' +
       escapeHtml(f.file_name) +
       "</a>" +
@@ -139,10 +189,209 @@
     );
   }
 
+  // image thumbnails first, then a link for every file
   function fileLinksHtml(files) {
     if (!Array.isArray(files) || !files.length) return "";
-    return '<span class="ctask-file-links">' + files.map(fileLinkHtml).join("") + "</span>";
+    var group = files.map(function (f) { return f.id; });
+    var thumbs = files
+      .filter(function (f) { return previewKind(f.file_name) === "image"; })
+      .map(function (f) {
+        return (
+          '<button type="button" class="ctask-thumb" data-preview-file="' +
+          escapeHtml(f.id) +
+          '" data-preview-group="' +
+          escapeHtml(group.join(",")) +
+          '" aria-label="Preview ' +
+          escapeHtml(f.file_name) +
+          '"><img loading="lazy" alt="" src="' +
+          fileUrl(f.id, true) +
+          '"></button>'
+        );
+      })
+      .join("");
+    return (
+      (thumbs ? '<span class="ctask-thumbs">' + thumbs + "</span>" : "") +
+      '<span class="ctask-file-links">' +
+      files.map(function (f) { return fileLinkHtml(f, group); }).join("") +
+      "</span>"
+    );
   }
+
+  var preview = { group: [], index: 0, token: 0, returnFocus: null };
+
+  function ensurePreviewRoot() {
+    var root = byId("ctask-preview");
+    if (root) return root;
+    root = document.createElement("div");
+    root.id = "ctask-preview";
+    root.hidden = true;
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-labelledby", "ctask-pv-name");
+    root.innerHTML = [
+      '<div class="ctask-pv-bar">',
+      '  <div class="ctask-pv-title">',
+      '    <div class="ctask-pv-name" id="ctask-pv-name"></div>',
+      '    <div class="section-note" id="ctask-pv-meta"></div>',
+      "  </div>",
+      '  <div class="ctask-pv-actions">',
+      '    <a class="classroom-button ctask-pv-newtab" id="ctask-pv-newtab" target="_blank" rel="noopener">Open in new tab</a>',
+      '    <a class="classroom-button" id="ctask-pv-download">Download</a>',
+      '    <button type="button" class="classroom-button" id="ctask-pv-close" aria-label="Close preview">✕</button>',
+      "  </div>",
+      "</div>",
+      '<div class="ctask-pv-stage" id="ctask-pv-stage">',
+      '  <button type="button" class="ctask-pv-nav ctask-pv-prev" id="ctask-pv-prev" aria-label="Previous file">‹</button>',
+      '  <div id="ctask-pv-content" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"></div>',
+      '  <button type="button" class="ctask-pv-nav ctask-pv-next" id="ctask-pv-next" aria-label="Next file">›</button>',
+      "</div>"
+    ].join("\n");
+    document.body.appendChild(root);
+
+    byId("ctask-pv-close").addEventListener("click", closePreview);
+    byId("ctask-pv-prev").addEventListener("click", function () { stepPreview(-1); });
+    byId("ctask-pv-next").addEventListener("click", function () { stepPreview(1); });
+    // click on the dark area around the file closes it
+    byId("ctask-pv-stage").addEventListener("click", function (e) {
+      if (e.target === this || e.target.id === "ctask-pv-content") closePreview();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (root.hidden) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closePreview();
+      } else if (e.key === "ArrowLeft") {
+        stepPreview(-1);
+      } else if (e.key === "ArrowRight") {
+        stepPreview(1);
+      }
+    });
+    return root;
+  }
+
+  function previewMessageHtml(icon, text, id) {
+    return (
+      '<div class="ctask-pv-msg"><div style="font-size:2.4rem;line-height:1;">' +
+      icon +
+      "</div><div>" +
+      text +
+      '</div><a class="classroom-button classroom-primary" href="' +
+      fileUrl(id, false) +
+      '">Download file</a></div>'
+    );
+  }
+
+  function renderPreview() {
+    var id = preview.group[preview.index];
+    var f = fileRegistry[id] || { id: id, file_name: "File", file_size: 0 };
+    var kind = previewKind(f.file_name);
+    var token = ++preview.token;
+    var content = byId("ctask-pv-content");
+
+    byId("ctask-pv-name").textContent = f.file_name;
+    byId("ctask-pv-meta").textContent =
+      (f.file_size ? formatBytes(f.file_size) : "") +
+      (preview.group.length > 1 ? (f.file_size ? " • " : "") + (preview.index + 1) + " of " + preview.group.length : "");
+    byId("ctask-pv-download").href = fileUrl(id, false);
+    var newTab = byId("ctask-pv-newtab");
+    // style.display, not hidden: .classroom-button sets its own display
+    newTab.style.display = kind ? "" : "none";
+    newTab.href = kind ? fileUrl(id, true) : "#";
+    var navDisplay = preview.group.length < 2 ? "none" : "";
+    byId("ctask-pv-prev").style.display = navDisplay;
+    byId("ctask-pv-next").style.display = navDisplay;
+
+    var cantShow = function () {
+      if (token !== preview.token) return;
+      content.innerHTML = previewMessageHtml("⚠️", "This file couldn't be previewed. You can still download it.", id);
+    };
+
+    if (kind === "image") {
+      var img = document.createElement("img");
+      img.alt = f.file_name;
+      img.onerror = cantShow;
+      img.src = fileUrl(id, true);
+      content.innerHTML = "";
+      content.appendChild(img);
+    } else if (kind === "pdf") {
+      var frame = document.createElement("iframe");
+      frame.title = f.file_name;
+      frame.src = fileUrl(id, true);
+      content.innerHTML = "";
+      content.appendChild(frame);
+    } else if (kind === "text") {
+      content.innerHTML = '<div class="section-note">Loading preview…</div>';
+      fetch(fileUrl(id, true), { credentials: "same-origin" })
+        .then(function (res) {
+          if (!res.ok || (res.headers.get("Content-Type") || "").indexOf("text/plain") !== 0) {
+            throw new Error("no preview");
+          }
+          return res.text();
+        })
+        .then(function (text) {
+          if (token !== preview.token) return;
+          var pre = document.createElement("pre");
+          pre.textContent =
+            text.length > TEXT_PREVIEW_LIMIT
+              ? text.slice(0, TEXT_PREVIEW_LIMIT) + "\n\n… (preview cut off here, download the file to see the rest)"
+              : text;
+          content.innerHTML = "";
+          content.appendChild(pre);
+        })
+        .catch(cantShow);
+    } else {
+      var ext = fileExt(f.file_name);
+      content.innerHTML = previewMessageHtml(
+        "📄",
+        "Preview isn't available for " + (ext ? "." + escapeHtml(ext) + " files" : "this file") + ". Download it to open it.",
+        id
+      );
+    }
+  }
+
+  function openPreview(fileId, group) {
+    var root = ensurePreviewRoot();
+    preview.group = group && group.length ? group : [fileId];
+    preview.index = Math.max(0, preview.group.indexOf(String(fileId)));
+    if (!root.hidden) {
+      renderPreview();
+      return;
+    }
+    preview.returnFocus = document.activeElement;
+    root.hidden = false;
+    document.body.style.overflow = "hidden";
+    renderPreview();
+    byId("ctask-pv-close").focus();
+  }
+
+  function stepPreview(delta) {
+    if (preview.group.length < 2) return;
+    preview.index = (preview.index + delta + preview.group.length) % preview.group.length;
+    renderPreview();
+  }
+
+  function closePreview() {
+    var root = byId("ctask-preview");
+    if (!root || root.hidden) return;
+    preview.token++;
+    root.hidden = true;
+    byId("ctask-pv-content").innerHTML = ""; // stops a PDF/large image from staying loaded
+    document.body.style.overflow = "";
+    if (preview.returnFocus && preview.returnFocus.focus) preview.returnFocus.focus();
+  }
+
+  // any attachment link or thumbnail on the page opens the viewer. ctrl/cmd/shift/middle click
+  // still behave like a normal link (download)
+  document.addEventListener("click", function (e) {
+    var trigger = e.target.closest && e.target.closest("[data-preview-file]");
+    if (!trigger) return;
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    var group = String(trigger.getAttribute("data-preview-group") || "")
+      .split(",")
+      .filter(Boolean);
+    openPreview(String(trigger.getAttribute("data-preview-file")), group);
+  });
 
   function checkFile(file) {
     var label = '"' + file.name + '"';
@@ -1263,6 +1512,14 @@
   // teacher_classroom.js uses these to refresh after task changes + open submissions filtered to a class
   window.classroomTasks = {
     reload: loadClassroomTasks,
+    // files.js: let the viewer know names/sizes of files it renders itself.
+    // any [data-preview-file] element on the page then opens the viewer
+    registerFiles: function (list) {
+      (list || []).forEach(function (f) {
+        if (f && f.id) fileRegistry[f.id] = f;
+      });
+    },
+    openPreview: openPreview,
     showSubmissions: function (classId) {
       taskState.subClassFilter = classId ? String(classId) : "";
       taskState.subStatusFilter = "";

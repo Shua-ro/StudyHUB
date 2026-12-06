@@ -5,6 +5,7 @@
 
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/settings.php';
+require __DIR__ . '/../includes/avatars.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -240,7 +241,8 @@ try {
         $offset = ($page - 1) * PAGE_SIZE;
 
         // pending first since they need attention, then newest
-        $sql = "SELECT u.id, u.username, u.display_name, u.role, u.status, u.status_reason, u.created_at,
+        ensure_avatar_column($conn);
+        $sql = "SELECT u.id, u.username, u.display_name, u.role, u.status, u.status_reason, u.created_at, u.avatar_path,
                        (SELECT MAX(s.created_at) FROM security_log s
                          WHERE s.target_user_id = u.id AND s.event = 'LOGIN') AS last_login
                 FROM users u $whereSql
@@ -258,6 +260,7 @@ try {
             $users[] = [
                 'id'           => $row['id'],
                 'name'         => $row['display_name'],
+                'avatarUrl'    => avatar_url($row['id'], $row['avatar_path']),
                 'email'        => $row['username'],
                 'role'         => $row['role'],
                 'roleLabel'    => role_label($row['role']),

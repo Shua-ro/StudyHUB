@@ -6,6 +6,7 @@ require __DIR__ . '/includes/notes.php';
 require __DIR__ . '/includes/audit.php';
 require __DIR__ . '/includes/preferences.php';
 require __DIR__ . '/includes/settings.php';
+require __DIR__ . '/includes/avatars.php';
 
 $currentUser = require_login();   // not logged in -> login.html
 
@@ -96,6 +97,19 @@ function asset(string $path): string
         <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
         <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></symbol>
         <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 9"/></symbol>
+        <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></symbol>
+        <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+        <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+        <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+        <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
       </defs>
     </svg>
 
@@ -183,6 +197,7 @@ function asset(string $path): string
         <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
         <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span></a></li>
         <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
+        <li data-view="admin"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="admin"><a href="#admin-settings"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>Settings</span></a></li>
         <li data-view="admin"><a href="#system-checks"><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg><span>System checks</span></a></li>
         <li data-view="teacher"><a href="#teacher-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
@@ -194,10 +209,13 @@ function asset(string $path): string
         <li data-view="teacher"><a href="#teacher-feedback"><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg><span>Feedback &amp; Grades</span></a></li>
         <li data-view="teacher"><a href="#teacher-analytics"><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg><span>Class Analytics</span></a></li>
         <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
+        <li data-view="teacher"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>Tasks</span></a></li>
         <li data-view="student"><a href="#schedules"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg><span>Schedules</span></a></li>
         <li data-view="student"><a href="#notes"><svg class="icon" aria-hidden="true"><use href="#i-note" /></svg><span>Notes</span></a></li>
-        <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>      </ul>
+        <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
+        <li data-view="student"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
+      </ul>
     </nav>
 
     <main id="app" data-view="student teacher admin">
@@ -579,13 +597,14 @@ function asset(string $path): string
         <section class="content-card" id="backup-settings" aria-labelledby="backup-title" hidden>
           <h3 id="backup-title">Full backup</h3>
           <p class="section-note">
-            Downloads the whole database as a .sql file you can restore with
-            phpMyAdmin &rarr; Import. It includes everyone's data, password hashes
-            and the logs, so keep it private. Each download is recorded in the
-            security log.
+            Downloads a .zip with the whole database (database.sql, restore with
+            phpMyAdmin &rarr; Import) and every uploaded file: submission
+            attachments and profile photos. The README inside lists the restore
+            steps. It includes everyone's data, password hashes and the logs, so
+            keep it private. Each download is recorded in the security log.
           </p>
           <form method="post" action="api/backup.php" class="backup-form">
-            <button type="submit" class="btn">Download backup (.sql)</button>
+            <button type="submit" class="btn">Download backup (.zip)</button>
           </form>
         </section>
       </section>
@@ -1689,6 +1708,74 @@ function asset(string $path): string
         </div>
       </section>
 
+      <!-- files.js fills this the first time it's opened -->
+      <section
+        id="files"
+        data-view="student teacher admin"
+        aria-labelledby="files-title"
+        hidden
+      >
+        <header class="page-head">
+          <div>
+            <h2 id="files-title">Files</h2>
+            <p class="page-sub" id="files-sub" aria-live="polite"></p>
+          </div>
+        </header>
+
+        <div id="files-stats" class="files-stats" hidden></div>
+
+        <form id="files-filters" class="files-filters" role="search" aria-label="Filter files">
+          <div class="files-search">
+            <label for="files-q">Search</label>
+            <input id="files-q" type="search" autocomplete="off" />
+          </div>
+          <div>
+            <label for="files-class">Class</label>
+            <select id="files-class"><option value="">All classes</option></select>
+          </div>
+          <div>
+            <label for="files-sort">Sort by</label>
+            <select id="files-sort">
+              <option value="new">Newest first</option>
+              <option value="old">Oldest first</option>
+              <option value="name">Name A–Z</option>
+              <option value="size">Largest first</option>
+            </select>
+          </div>
+          <div class="files-view" role="group" aria-label="Layout">
+            <button type="button" data-files-view="grid" aria-pressed="true" aria-label="Grid view" title="Grid view"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg></button>
+            <button type="button" data-files-view="list" aria-pressed="false" aria-label="List view" title="List view"><svg class="icon" aria-hidden="true"><use href="#i-list" /></svg></button>
+          </div>
+        </form>
+
+        <div id="files-types" class="files-chips" role="group" aria-label="File type"></div>
+
+        <p id="files-message" class="form-message" role="status" aria-live="polite" hidden></p>
+        <div id="files-results"></div>
+        <div id="files-pagination" class="users-pagination" aria-label="Pages"></div>
+
+        <dialog id="files-delete-dialog" class="admin-dialog" aria-labelledby="files-delete-title">
+          <div class="dialog-body">
+            <div class="dialog-header">
+              <div>
+                <h3 id="files-delete-title">Remove this file?</h3>
+                <p id="files-delete-meta" class="section-note"></p>
+              </div>
+            </div>
+            <div id="files-delete-reason-field" class="files-reason" hidden>
+              <label for="files-delete-reason">Reason</label>
+              <textarea id="files-delete-reason" rows="3" maxlength="300" aria-describedby="files-delete-reason-hint"></textarea>
+              <p id="files-delete-reason-hint" class="field-hint">The student sees this in their activity.</p>
+            </div>
+            <p id="files-delete-message" class="form-message is-error" role="alert" hidden></p>
+            <div class="files-dialog-actions">
+              <button type="button" class="btn" data-files-cancel>Cancel</button>
+              <button type="button" class="btn btn-danger" id="files-delete-confirm">Remove file</button>
+            </div>
+          </div>
+        </dialog>
+      </section>
+
       <section
         id="profile"
         data-view="student teacher admin"
@@ -1701,6 +1788,68 @@ function asset(string $path): string
         </header>
 
         <div class="profile-grid">
+          <!-- profile_photo.js -->
+          <section class="content-card profile-photo-card" aria-labelledby="profile-photo-title">
+            <div class="profile-photo-row" id="profile-photo-drop">
+              <span class="avatar avatar-xl" id="profile-photo-preview" aria-hidden="true"></span>
+              <div class="profile-photo-text">
+                <h3 id="profile-photo-title">Profile photo</h3>
+                <p class="section-note">Shown next to your name around StudyHub. JPG, PNG or WebP. You can also drop a photo here.</p>
+                <div class="profile-photo-actions">
+                  <button type="button" class="btn" id="profile-photo-choose">
+                    <svg class="icon" aria-hidden="true"><use href="#i-camera" /></svg>
+                    <span id="profile-photo-choose-label">Upload photo</span>
+                  </button>
+                  <button type="button" class="btn" id="profile-photo-remove" hidden>Remove</button>
+                </div>
+                <p id="profile-photo-message" class="form-message" role="status" aria-live="polite" hidden></p>
+              </div>
+              <input type="file" id="profile-photo-input" accept="image/jpeg,image/png,image/webp" hidden />
+            </div>
+          </section>
+
+          <dialog id="photo-dialog" class="admin-dialog photo-dialog" aria-labelledby="photo-dialog-title">
+            <div class="dialog-body">
+              <div class="dialog-header">
+                <h3 id="photo-dialog-title">Crop your photo</h3>
+                <button type="button" class="btn" data-photo-close>Cancel</button>
+              </div>
+              <div class="photo-editor">
+                <div>
+                  <div class="photo-stage" id="photo-stage" tabindex="0" role="application"
+                       aria-label="Photo crop area. Use the arrow keys to move the photo, plus and minus to zoom." aria-describedby="photo-stage-hint">
+                    <canvas id="photo-canvas" width="640" height="640"></canvas>
+                  </div>
+                  <p id="photo-stage-hint" class="field-hint">Drag the photo, or use the buttons below.</p>
+                  <div class="photo-zoom">
+                    <svg class="icon" aria-hidden="true"><use href="#i-minus" /></svg>
+                    <input type="range" id="photo-zoom" min="100" max="400" step="1" value="100" aria-label="Zoom" />
+                    <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+                  </div>
+                  <div class="photo-tools">
+                    <button type="button" class="btn photo-icon-btn" data-photo-move="-1,0" aria-label="Move left"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left" /></svg></button>
+                    <button type="button" class="btn photo-icon-btn" data-photo-move="1,0" aria-label="Move right"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right" /></svg></button>
+                    <button type="button" class="btn photo-icon-btn" data-photo-move="0,-1" aria-label="Move up"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up" /></svg></button>
+                    <button type="button" class="btn photo-icon-btn" data-photo-move="0,1" aria-label="Move down"><svg class="icon" aria-hidden="true"><use href="#i-arrow-down" /></svg></button>
+                    <button type="button" class="btn" id="photo-rotate"><svg class="icon" aria-hidden="true"><use href="#i-rotate" /></svg>Rotate</button>
+                    <button type="button" class="btn" id="photo-reset">Reset</button>
+                  </div>
+                </div>
+                <div class="photo-previews">
+                  <p class="section-note">Preview</p>
+                  <div class="photo-preview-row"><canvas class="photo-preview" width="144" height="144" style="width:72px;height:72px"></canvas><span>Profile</span></div>
+                  <div class="photo-preview-row"><canvas class="photo-preview" width="64" height="64" style="width:32px;height:32px"></canvas><span>Lists</span></div>
+                  <div class="photo-preview-row"><canvas class="photo-preview" width="60" height="60" style="width:30px;height:30px"></canvas><span>Header</span></div>
+                </div>
+              </div>
+              <p id="photo-dialog-message" class="form-message is-error" role="alert" hidden></p>
+              <div class="files-dialog-actions">
+                <button type="button" class="btn" id="photo-choose-other">Choose another</button>
+                <button type="button" class="btn btn-primary" id="photo-save">Save photo</button>
+              </div>
+            </div>
+          </dialog>
+
           <section class="content-card" aria-labelledby="profile-details-title">
             <h3 id="profile-details-title">Your details</h3>
             <p class="section-note">Your email is also your username when you log in.</p>
@@ -1904,6 +2053,7 @@ function asset(string $path): string
           'username' => $currentUser['username'],
           'role' => $currentUser['role'],
           'mustChangePassword' => $currentUser['must_change_password'],
+          'avatarUrl' => avatar_url($currentUser['id'], get_avatar_path($conn, $currentUser['id'])),
       ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     </script>
     <script>
@@ -1932,5 +2082,7 @@ function asset(string $path): string
     <script src="<?= asset('js/teacher_classroom.js') ?>" defer></script>
     <script src="<?= asset('js/classroom_tasks.js') ?>" defer></script>
     <script src="<?= asset('js/pomodoro.js') ?>" defer></script>
+    <script src="<?= asset('js/files.js') ?>" defer></script>
+    <script src="<?= asset('js/profile_photo.js') ?>" defer></script>
   </body>
 </html>

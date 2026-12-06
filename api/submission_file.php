@@ -1,6 +1,7 @@
 <?php
 // download a file attached to a classroom submission
-//   GET ?id=<file id from classroom_submission_files>
+//   GET ?id=<file id from classroom_submission_files>             download
+//   GET ?id=<file id from classroom_submission_files>&inline=1    show in the page, if it's previewable
 // allowed: the student who submitted it, the class's teacher, admins
 
 require __DIR__ . '/../includes/auth.php';
@@ -28,11 +29,12 @@ ensure_submission_files_table($conn);
 
 $stmt = mysqli_prepare(
     $conn,
-    'SELECT cs.student_id, f.file_path, f.file_name, c.teacher_id
+    'SELECT cs.student_id, f.file_path, f.file_name, c.teacher_id, u.role AS owner_role
      FROM classroom_submission_files f
      INNER JOIN classroom_submissions cs ON cs.id = f.submission_id
      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
      INNER JOIN classrooms c ON c.id = ct.classroom_id
+     INNER JOIN users u ON u.id = cs.student_id
      WHERE f.id = ?
      LIMIT 1'
 );
@@ -42,9 +44,10 @@ $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
 
 $userId  = (int) $user['id'];
-$isAdmin = in_array($user['role'] ?? '', ['admin', 'super_admin'], true);
+// moderators: whatever the permission matrix allows (content.view, lower-ranked owners only)
+$isAdmin = $row && permission_denied($user, 'content.view', ['id' => (int) $row['student_id'], 'role' => $row['owner_role']]) === null;
 
-if (!$row || !($isAdmin || (int) $row['student_id'] === $userId || (int) $row['teacher_id'] === $userId)) {
+if (!$row || !($isAdmin ||(int) $row['student_id'] === $userId || (int) $row['teacher_id'] === $userId)) {
     deny(404, 'File not found.');
 }
 $path = submission_upload_dir() . '/' . basename($row['file_path']);
@@ -52,12 +55,30 @@ if (!is_file($path)) {
     deny(404, 'The file is missing from the server.');
 }
 
-// always a download, never rendered in the page
 $name = $row['file_name'] ?: basename($path);
 $asciiName = preg_replace('/[^A-Za-z0-9._ -]/', '_', $name);
-header('Content-Type: application/octet-stream');
+$dispositionName = 'filename="' . $asciiName . '"; filename*=UTF-8\'\'' . rawurlencode($name);
+
+// ?inline=1 is for the in-page preview. only images, PDFs and plain text are shown inline,
+// and only when the file's real contents match its extension. everything else downloads
+$previewType = !empty($_GET['inline']) ? submission_preview_type($path) : null;
+
 header('X-Content-Type-Options: nosniff');
-header('Content-Disposition: attachment; filename="' . $asciiName . '"; filename*=UTF-8\'\'' . rawurlencode($name));
 header('Content-Length: ' . filesize($path));
-header('Cache-Control: private, no-store');
+
+if ($previewType) {
+    header('Content-Type: ' . $previewType);
+    header('Content-Disposition: inline; ' . $dispositionName);
+    // file ids never change content (a new upload is a new id), so the browser may keep it briefly
+    header('Cache-Control: private, max-age=600');
+    if ($previewType !== 'application/pdf') {
+        // nothing in an image or text file gets to run, even if opened in its own tab.
+        // (left off PDFs: the browser's built-in viewer doesn't load under a sandbox)
+        header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    }
+} else {
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; ' . $dispositionName);
+    header('Cache-Control: private, no-store');
+}
 readfile($path);

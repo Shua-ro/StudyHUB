@@ -266,7 +266,11 @@ function applyRoleView() {
   if (currentUser) {
     setLabel("#user-label", currentUser.displayName);
     setLabel("#user-role", ROLES[currentUser.role]?.label ?? currentUser.role);
-    setLabel("#user-initials", initialsOf(currentUser.displayName));
+    renderAvatar(
+      document.querySelector("#user-initials"),
+      currentUser.displayName,
+      window.STUDYHUB_USER?.avatarUrl,
+    );
   }
 
   if (currentView === "admin") {
@@ -290,6 +294,23 @@ function applyRoleView() {
 
   root.dataset.ready = "true";
 }
+
+// profile photo if there is one, otherwise initials. used by the header, user list and Files page
+function avatarHTML(name, avatarUrl, className = "avatar") {
+  const inner = avatarUrl
+    ? `<img src="${escapeHTML(avatarUrl)}" alt="" loading="lazy" />`
+    : escapeHTML(initialsOf(name));
+  return `<span class="${escapeHTML(className)}${avatarUrl ? " has-photo" : ""}" aria-hidden="true">${inner}</span>`;
+}
+
+function renderAvatar(element, name, avatarUrl) {
+  if (!element) return;
+  element.classList.toggle("has-photo", Boolean(avatarUrl));
+  element.innerHTML = avatarUrl
+    ? `<img src="${escapeHTML(avatarUrl)}" alt="" />`
+    : escapeHTML(initialsOf(name));
+}
+window.StudyHubAvatar = { html: avatarHTML, render: renderAvatar };
 
 function setLabel(selector, text) {
   const element = document.querySelector(selector);
@@ -3752,7 +3773,7 @@ function renderUserRow(user) {
     <tr data-user-id="${user.id}">
       <td>
         <div class="user-cell">
-          <span class="avatar avatar-sm" aria-hidden="true">${escapeHTML(initialsOf(user.name))}</span>
+          ${avatarHTML(user.name, user.avatarUrl, "avatar avatar-sm")}
           <div>
             <strong>${escapeHTML(user.name)}</strong>${user.isMe ? ' <span class="you-tag">You</span>' : ""}
             <span class="user-email">${escapeHTML(user.email)}</span>
@@ -4571,6 +4592,8 @@ const SECURITY_LABELS = {
   NAME_CHANGED: "Changed name",
   EMAIL_CHANGED: "Changed email",
   PASSWORD_CHANGED: "Changed password",
+  PHOTO_CHANGED: "Changed profile photo",
+  PHOTO_REMOVED: "Removed profile photo",
   PASSWORD_CHECK_FAILED: "Wrong current password",
   PASSWORD_RESET: "Password reset",
   USER_APPROVED: "Account approved",
