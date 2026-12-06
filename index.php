@@ -728,10 +728,7 @@ function asset(string $path): string
         <div class="announcements" aria-label="Announcements"></div>
         <div class="content-card">
           <h3>Welcome, Teacher!</h3>
-          <p>Manage academic activities and monitor student progress.</p>
-          <p class="section-note">
-            Classroom activity and progress at a glance.
-          </p>
+          <p class="section-note">Manage your classes and follow student progress at a glance.</p>
         </div>
         <div class="teacher-kpis">
           <article class="metric-card" data-tone="info">
@@ -1005,9 +1002,6 @@ function asset(string $path): string
         >
           <div class="metrics-header">
             <h3 id="system-metrics-title" class="card-title">Metrics</h3>
-            <span class="live-badge"
-              ><span class="live-dot" aria-hidden="true"></span>Live</span
-            >
           </div>
 
           <div class="metrics-kpi-grid">

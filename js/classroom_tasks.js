@@ -19,6 +19,13 @@
 
   window.classroomTaskState = taskState;
 
+  // student list: how many tasks each group shows before "Show more", and how many tiles per submission
+  // (to do items are full cards, so fewer of them; done ones are one-line rows)
+  var TASKS_PER_STEP = { todo: 5, turned: 10, graded: 5 };
+  var FILES_SHOWN = 4;
+  taskState.studentShown = { todo: TASKS_PER_STEP.todo, turned: TASKS_PER_STEP.turned, graded: TASKS_PER_STEP.graded };
+  taskState.studentOpen = { turned: false, graded: false };
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -37,31 +44,76 @@
     var style = document.createElement("style");
     style.id = "ctask-polish-styles";
     style.textContent = [
-      ".ctask-pill { display:inline-flex; align-items:center; gap:0.35rem; padding:0.2rem 0.6rem; border-radius:999px; font-size:0.78rem; font-weight:600; background:rgba(255,255,255,0.07); color:inherit; }",
-      ".ctask-pill--green { background:rgba(46,229,157,0.16); color:#2ee59d; }",
-      ".ctask-pill--amber { background:rgba(251,191,36,0.16); color:#fbbf24; }",
-      ".ctask-pill--red { background:rgba(248,113,113,0.16); color:#f87171; }",
-      ".ctask-pill--muted { background:rgba(255,255,255,0.06); opacity:0.85; }",
-      ".ctask-filter-bar { display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center; margin-bottom:1rem; padding:0.75rem 1rem; border-radius:12px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); }",
+      ".ctask-pill { display:inline-flex; align-items:center; gap:0.35rem; padding:0.2rem 0.6rem; border-radius:999px; font-size:0.78rem; font-weight:600; white-space:nowrap; background:var(--surface-hover); color:var(--text-2); }",
+      ".ctask-pill--green { background:var(--brand-soft); color:var(--brand); }",
+      ".ctask-pill--amber { background:var(--warning-soft); color:var(--warning); }",
+      ".ctask-pill--red { background:var(--danger-soft); color:var(--danger); }",
+      ".ctask-pill--muted { background:var(--surface-hover); color:var(--text-3); }",
+      ".ctask-filter-bar { display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center; margin-bottom:1rem; padding:0.75rem 1rem; border-radius:12px; background:var(--surface); border:1px solid var(--border); }",
       ".ctask-filter-bar select { width:auto; min-width:190px; }",
-      ".ctask-workspace-banner { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; padding:1rem 1.25rem; border-radius:14px; background:linear-gradient(135deg, rgba(46,229,157,0.12), rgba(46,229,157,0.03)); border:1px solid rgba(46,229,157,0.35); margin-bottom:1rem; }",
-      ".ctask-meter-track { width:100%; height:10px; border-radius:999px; background:rgba(255,255,255,0.08); overflow:hidden; margin-top:0.4rem; }",
-      ".ctask-meter-fill { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg, #2ee59d, #10b981); transition:width 0.3s ease; }",
-      ".ctask-class-card-active { outline:2px solid #2ee59d !important; box-shadow:0 0 0 4px rgba(46,229,157,0.12); }",
-      ".ctask-dropzone { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.3rem; padding:1.1rem 1rem; border:2px dashed rgba(255,255,255,0.22); border-radius:12px; background:rgba(255,255,255,0.03); text-align:center; cursor:pointer; transition:border-color 0.15s ease, background 0.15s ease; }",
-      ".ctask-dropzone:hover, .ctask-dropzone:focus-visible { border-color:rgba(46,229,157,0.6); outline:none; }",
-      ".ctask-dropzone.is-dragover { border-color:#2ee59d; background:rgba(46,229,157,0.1); }",
+      ".ctask-workspace-banner { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; padding:1rem 1.25rem; border-radius:14px; background:var(--brand-soft); border:1px solid var(--border); margin-bottom:1rem; }",
+      ".ctask-meter-track { width:100%; height:10px; border-radius:999px; background:var(--surface-hover); overflow:hidden; margin-top:0.4rem; }",
+      ".ctask-meter-fill { display:block; height:100%; border-radius:999px; background:var(--brand); transition:width 0.3s ease; }",
+      ".ctask-class-card-active { outline:2px solid var(--brand) !important; outline-offset:2px; }",
+      ".ctask-dropzone { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.3rem; padding:1.1rem 1rem; border:2px dashed var(--border); border-radius:12px; background:var(--surface); text-align:center; cursor:pointer; transition:border-color 0.15s ease, background 0.15s ease; }",
+      ".ctask-dropzone:hover, .ctask-dropzone:focus-visible { border-color:var(--brand); outline:none; }",
+      ".ctask-dropzone.is-dragover { border-color:var(--brand); background:var(--brand-soft); }",
       ".ctask-dropzone[hidden] { display:none; }",
       ".ctask-file-list { display:grid; gap:0.4rem; margin-top:0.5rem; }",
       ".ctask-file-list:empty { display:none; }",
-      ".ctask-file-chip { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.5rem 0.8rem; border-radius:10px; background:rgba(46,229,157,0.08); border:1px solid rgba(46,229,157,0.3); }",
+      ".ctask-file-chip { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.5rem 0.8rem; border-radius:10px; background:var(--brand-soft); border:1px solid var(--border); }",
       ".ctask-file-chip .ctask-file-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }",
-      ".ctask-file-links { display:flex; flex-direction:column; gap:0.25rem; }",
-      ".ctask-file-link { color:#2ee59d; text-decoration:underline; word-break:break-all; }",
-      ".ctask-thumbs { display:flex; flex-wrap:wrap; gap:0.45rem; margin:0.35rem 0; }",
-      ".ctask-thumb { width:72px; height:72px; padding:0; border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.04); cursor:zoom-in; }",
-      ".ctask-thumb:hover, .ctask-thumb:focus-visible { border-color:#2ee59d; outline:none; }",
-      ".ctask-thumb img { width:100%; height:100%; object-fit:cover; display:block; }",
+      ".ctask-files { display:flex; flex-wrap:wrap; gap:0.5rem; }",
+      ".ctask-file-tile { display:inline-flex; align-items:center; gap:0.6rem; max-width:100%; min-height:44px; padding:4px 12px 4px 4px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--surface); color:var(--text); text-decoration:none; }",
+      ".ctask-file-tile:hover { border-color:var(--brand); }",
+      ".ctask-file-tile:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }",
+      ".ctask-file-thumb { flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:8px; overflow:hidden; background:var(--surface-hover); color:var(--text-3); }",
+      ".ctask-file-thumb img { width:100%; height:100%; object-fit:cover; display:block; }",
+      ".ctask-file-thumb .icon { width:18px; height:18px; }",
+      ".ctask-file-text { display:grid; min-width:0; line-height:1.3; }",
+      ".ctask-file-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:0.875rem; font-weight:600; }",
+      ".ctask-file-size { color:var(--text-3); font-size:0.75rem; }",
+      /* student task cards */
+      ".ctask-section-title { margin:1.5rem 0 0.75rem; font-size:1.05rem; }",
+      ".ctask-filter-note { padding:0.5rem 0.5rem 0.5rem 1rem; border-radius:var(--r-md); }",
+      ".ctask-filter-note p { margin:0; font-size:0.875rem; }",
+      ".ctask-card { display:grid; gap:0.75rem; margin-top:0.75rem; }",
+      ".ctask-card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; }",
+      ".ctask-card-head h4 { margin:0; font-size:1rem; }",
+      ".ctask-meta { margin:0.2rem 0 0; color:var(--text-3); font-size:0.8125rem; }",
+      ".ctask-meta .is-late { color:var(--danger); font-weight:600; }",
+      ".ctask-meta .is-today { color:var(--warning); font-weight:600; }",
+      ".ctask-desc { margin:0; color:var(--text-2); white-space:pre-wrap; overflow-wrap:anywhere; }",
+      ".ctask-block { display:grid; gap:0.5rem; padding:0.75rem; border-radius:var(--r-md); background:var(--surface-hover); }",
+      ".ctask-block--feedback { background:var(--brand-soft); }",
+      ".ctask-block-label { display:flex; justify-content:space-between; gap:0.75rem; margin:0; color:var(--text-3); font-size:0.75rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; }",
+      ".ctask-block-label span { font-weight:500; letter-spacing:0; text-transform:none; }",
+      ".ctask-block p:not(.ctask-block-label) { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }",
+      ".ctask-card-actions { display:flex; }",
+      ".ctask-group { margin-top:1rem; }",
+      ".ctask-group-title { display:flex; align-items:center; gap:0.5rem; margin:0 0 0.25rem; font-size:0.9375rem; font-weight:700; }",
+      "summary.ctask-group-title { min-height:44px; padding:0 0.25rem; border-radius:var(--r-md); cursor:pointer; list-style:none; }",
+      "summary.ctask-group-title::-webkit-details-marker, .ctask-row > summary::-webkit-details-marker { display:none; }",
+      "summary.ctask-group-title:focus-visible, .ctask-row > summary:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }",
+      ".ctask-count { min-width:1.5rem; padding:0.05rem 0.45rem; border-radius:999px; background:var(--surface-hover); color:var(--text-2); font-size:0.75rem; text-align:center; }",
+      ".ctask-row-chevron { flex:none; width:18px; height:18px; color:var(--text-3); transition:transform 0.15s ease; }",
+      "summary.ctask-group-title .ctask-row-chevron { margin-left:auto; }",
+      "details[open] > summary > .ctask-row-chevron { transform:rotate(180deg); }",
+      ".ctask-rows { border:1px solid var(--border); border-radius:var(--r-lg); background:var(--surface); overflow:hidden; }",
+      ".ctask-row + .ctask-row { border-top:1px solid var(--border); }",
+      ".ctask-row > summary { align-items:center; padding:0.75rem 1rem; cursor:pointer; list-style:none; }",
+      ".ctask-row > summary:hover { background:var(--surface-hover); }",
+      ".ctask-row > summary h4 { font-size:0.9375rem; }",
+      ".ctask-row > summary > div { flex:1; min-width:0; }",
+      ".ctask-row-body { display:grid; gap:0.75rem; padding:0 1rem 1rem; }",
+      ".ctask-more { margin-top:0.75rem; }",
+      ".ctask-class-block + .ctask-class-block { margin-top:1.25rem; }",
+      ".ctask-class-title { margin:0.5rem 0 0.5rem 0.25rem; color:var(--text-2); font-size:0.8125rem; font-weight:700; }",
+      ".ctask-more span { color:var(--text-3); font-weight:500; }",
+      "#student-classroom .ctask-files-more { min-height:44px; padding:0 0.9rem; border:1px dashed var(--border); border-radius:var(--r-md); background:transparent; color:var(--text-2); font-weight:600; cursor:pointer; }",
+      "#student-classroom .ctask-files-more:hover { border-color:var(--brand); color:var(--text); }",
+      "@media (prefers-reduced-motion: reduce) { .ctask-row-chevron { transition:none; } }",
+      "@media (max-width: 560px) { .ctask-card-head { flex-direction:column; } .ctask-row > summary { flex-direction:row; flex-wrap:wrap; } }",
       "#ctask-preview { position:fixed; inset:0; z-index:10001; background:rgba(5,8,7,0.95); display:flex; flex-direction:column; }",
       "#ctask-preview[hidden] { display:none; }",
       ".ctask-pv-bar { display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1rem; background:rgba(0,0,0,0.5); border-bottom:1px solid rgba(255,255,255,0.1); }",
@@ -170,51 +222,68 @@
     return "api/submission_file.php?id=" + encodeURIComponent(id) + (inline ? "&inline=1" : "");
   }
 
-  // f = { id, file_name, file_size } from the API. group = ids the viewer can flip through
+  // f = { id, file_name, file_size } from the API. group = ids the viewer can flip through.
+  // one tile per file: a thumbnail for images, a file icon otherwise. clicking opens the viewer
   function fileLinkHtml(f, group) {
     if (!f || !f.id) return "";
     fileRegistry[f.id] = f;
+    var thumb =
+      previewKind(f.file_name) === "image"
+        ? '<img loading="lazy" alt="" src="' + fileUrl(f.id, true) + '">'
+        : '<svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>';
     return (
-      '<span><a class="ctask-file-link" href="' +
+      '<a class="ctask-file-tile" href="' +
       fileUrl(f.id, false) +
       '" data-preview-file="' +
       escapeHtml(f.id) +
       '" data-preview-group="' +
       escapeHtml((group || [f.id]).join(",")) +
-      '">📎 ' +
+      '" title="' +
       escapeHtml(f.file_name) +
-      "</a>" +
-      (f.file_size ? ' <span class="section-note">(' + formatBytes(f.file_size) + ")</span>" : "") +
-      "</span>"
+      '"><span class="ctask-file-thumb">' +
+      thumb +
+      '</span><span class="ctask-file-text"><span class="ctask-file-name">' +
+      escapeHtml(f.file_name) +
+      "</span>" +
+      (f.file_size ? '<span class="ctask-file-size">' + formatBytes(f.file_size) + "</span>" : "") +
+      "</span></a>"
     );
   }
 
-  // image thumbnails first, then a link for every file
-  function fileLinksHtml(files) {
+  // max = how many tiles to show before a "+N more" button (the viewer still flips through all of them)
+  function fileLinksHtml(files, max) {
     if (!Array.isArray(files) || !files.length) return "";
     var group = files.map(function (f) { return f.id; });
-    var thumbs = files
-      .filter(function (f) { return previewKind(f.file_name) === "image"; })
-      .map(function (f) {
-        return (
-          '<button type="button" class="ctask-thumb" data-preview-file="' +
-          escapeHtml(f.id) +
-          '" data-preview-group="' +
-          escapeHtml(group.join(",")) +
-          '" aria-label="Preview ' +
-          escapeHtml(f.file_name) +
-          '"><img loading="lazy" alt="" src="' +
-          fileUrl(f.id, true) +
-          '"></button>'
-        );
-      })
-      .join("");
+    var extra = max && files.length > max + 1 ? files.length - max : 0;
     return (
-      (thumbs ? '<span class="ctask-thumbs">' + thumbs + "</span>" : "") +
-      '<span class="ctask-file-links">' +
-      files.map(function (f) { return fileLinkHtml(f, group); }).join("") +
-      "</span>"
+      '<div class="ctask-files">' +
+      files
+        .map(function (f, i) {
+          var tile = fileLinkHtml(f, group);
+          return extra && i >= max ? tile.replace("<a ", "<a hidden ") : tile;
+        })
+        .join("") +
+      (extra ? '<button type="button" class="ctask-files-more" data-ctask-files-more>+' + extra + " more</button>" : "") +
+      "</div>"
     );
+  }
+
+  // 100.00 -> "100", 92.50 -> "92.5"
+  function scoreText(v) {
+    var n = Number(v);
+    return isNaN(n) ? String(v == null ? "" : v) : String(Math.round(n * 100) / 100);
+  }
+
+  // YYYY-MM-DD on this device's clock
+  function localToday() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  // "2026-12-12" -> "Dec 12, 2026"
+  function dateText(d) {
+    var t = new Date(String(d) + "T00:00:00");
+    return isNaN(t) ? String(d) : t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   }
 
   var preview = { group: [], index: 0, token: 0, returnFocus: null };
@@ -558,16 +627,25 @@
       return '<span class="ctask-pill ctask-pill--muted">No due date</span>';
     }
     if (isCompleted) {
-      return '<span class="ctask-pill ctask-pill--green">Due ' + escapeHtml(dueDate) + "</span>";
+      return '<span class="ctask-pill ctask-pill--green">Due ' + escapeHtml(dateText(dueDate)) + "</span>";
     }
-    var today = new Date().toISOString().slice(0, 10);
+    var today = localToday();
     if (dueDate < today) {
-      return '<span class="ctask-pill ctask-pill--red">Past due • ' + escapeHtml(dueDate) + "</span>";
+      return '<span class="ctask-pill ctask-pill--red">Past due • ' + escapeHtml(dateText(dueDate)) + "</span>";
     }
     if (dueDate === today) {
-      return '<span class="ctask-pill ctask-pill--amber">Due today • ' + escapeHtml(dueDate) + "</span>";
+      return '<span class="ctask-pill ctask-pill--amber">Due today' + "</span>";
     }
-    return '<span class="ctask-pill ctask-pill--muted">Due ' + escapeHtml(dueDate) + "</span>";
+    return '<span class="ctask-pill ctask-pill--muted">Due ' + escapeHtml(dateText(dueDate)) + "</span>";
+  }
+
+  // due date as text for a meta line: red when late, amber when due today (only while not done)
+  function dueTextHtml(dueDate, isCompleted) {
+    if (!dueDate) return "No due date";
+    var today = localToday();
+    if (!isCompleted && dueDate < today) return '<span class="is-late">Past due · ' + escapeHtml(dateText(dueDate)) + "</span>";
+    if (!isCompleted && dueDate === today) return '<span class="is-today">Due today</span>';
+    return "Due " + escapeHtml(dateText(dueDate));
   }
 
   function syncAllClassSelects() {
@@ -607,11 +685,9 @@
       var card = cards[i];
       var cid = card.dataset.ctaskClassId;
       if (!cid) continue;
-      if (taskState.selectedClassId && String(taskState.selectedClassId) === String(cid)) {
-        card.classList.add("ctask-class-card-active");
-      } else {
-        card.classList.remove("ctask-class-card-active");
-      }
+      var active = !!taskState.selectedClassId && String(taskState.selectedClassId) === String(cid);
+      card.classList.toggle("ctask-class-card-active", active);
+      card.setAttribute("aria-pressed", active ? "true" : "false");
     }
   }
 
@@ -643,27 +719,23 @@
       var card = cards[i];
       if (card.dataset.ctaskBound === "1") continue;
 
-      var text = card.textContent || "";
-      var match = text.match(/(?:Class code|Code):\s*([A-Z0-9-]+)/i);
-      if (!match) continue;
-
-      var classes = getAvailableClasses();
-      var found = null;
-      for (var k = 0; k < classes.length; k++) {
-        if (String(classes[k].class_code).toUpperCase() === String(match[1]).toUpperCase()) {
-          found = classes[k];
-          break;
-        }
-      }
-
+      // class cards carry data-class-id (js/classroom.js)
+      var found = card.dataset.classId ? findClassById(card.dataset.classId) : null;
       if (!found) continue;
 
       card.dataset.ctaskBound = "1";
       card.dataset.ctaskClassId = String(found.id);
-      card.style.cursor = "pointer";
-      card.title = "Click to open this class workspace";
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", found.title + ": show only this class's tasks");
 
       (function (el, classObj) {
+        el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            el.click();
+          }
+        });
         el.addEventListener("click", function (e) {
           if (e.target && e.target.closest("button, a, input, select, textarea")) return;
           var nextId = String(classObj.id);
@@ -712,14 +784,21 @@
     if (cls.section) metaParts.push(escapeHtml(cls.section));
     metaParts.push(classTasks.length + " assigned task" + (classTasks.length === 1 ? "" : "s"));
 
-    banner.innerHTML = [
+    // students get a slim filter line: the class card above is already highlighted
+    if (!isTeacher) {
+      banner.className = "ctask-workspace-banner ctask-filter-note";
+      banner.innerHTML =
+        "<p>Showing <strong>" + escapeHtml(cls.title) + "</strong> · " +
+        classTasks.length + " task" + (classTasks.length === 1 ? "" : "s") + "</p>" +
+        '<button type="button" class="classroom-button" data-clear-class-ws="1">Show all classes</button>';
+    } else banner.innerHTML = [
       "<div>",
-      '  <div class="section-note" style="margin-bottom:0.2rem;">Active Class Workspace</div>',
+      '  <div class="section-note" style="margin-bottom:0.2rem;">Active class workspace</div>',
       '  <h3 style="margin:0 0 0.25rem 0;">' + escapeHtml(cls.title) + "</h3>",
       '  <div class="section-note">' + metaParts.join(" • ") + "</div>",
       "</div>",
       '<div style="display:flex;gap:0.5rem;align-items:center;">',
-      '  <button type="button" class="classroom-button" data-clear-class-ws="1">Show All Classes</button>',
+      '  <button type="button" class="classroom-button" data-clear-class-ws="1">Show all classes</button>',
       "</div>"
     ].join("\n");
 
@@ -1175,7 +1254,7 @@
     var notice = byId("student-classroom-notice");
     var visibleTasks = getFilteredTasks();
     var selectedCls = taskState.selectedClassId ? findClassById(taskState.selectedClassId) : null;
-    var headingSuffix = selectedCls ? " — " + escapeHtml(selectedCls.title) : "";
+    var headingSuffix = "";
 
     var listHolder = byId("student-ctask-list-holder");
     if (!listHolder) {
@@ -1184,88 +1263,201 @@
       box.appendChild(listHolder);
     }
 
+    var heading = '<h3 class="ctask-section-title">Classroom tasks' + headingSuffix + "</h3>";
     if (!visibleTasks.length) {
-      listHolder.innerHTML =
-        '<h3 style="margin-top:0.5rem;">Assigned Classroom Tasks' +
-        headingSuffix +
-        '</h3><p class="section-note">No tasks assigned for this view yet.</p>';
+      listHolder.innerHTML = heading + '<p class="section-note">No tasks assigned here yet. New ones show up here and in your notifications.</p>';
       return;
     }
 
-    var html = visibleTasks.map(function (t) {
+    // the parts of one task: the head (title, meta, status) and the body (description, work, feedback, button)
+    function taskParts(t, hideClass) {
       var isGraded = t.submission_status === "graded";
       var isDone = t.submission_status === "submitted" || isGraded;
-      var statusPill = '<span class="ctask-pill ctask-pill--amber">Assigned • Not submitted</span>';
-      var gradeHtml = "";
-
+      var statusPill = '<span class="ctask-pill ctask-pill--amber">Not submitted</span>';
       if (isGraded) {
-        var pct =
-          Number(t.max_score) > 0 ? Math.round((Number(t.score) / Number(t.max_score)) * 100) : 0;
         statusPill =
-          '<span class="ctask-pill ctask-pill--green">Graded • ' +
-          escapeHtml(t.score) +
-          "/" +
-          escapeHtml(t.max_score) +
-          " (" +
-          pct +
-          "%)</span>";
-        gradeHtml = t.feedback
-          ? '<div style="margin-top:0.5rem;padding:0.65rem 0.8rem;border-radius:8px;background:rgba(46,229,157,0.08);border:1px solid rgba(46,229,157,0.25);"><strong>Teacher Feedback:</strong> ' +
-            escapeHtml(t.feedback) +
-            "</div>"
-          : "";
+          '<span class="ctask-pill ctask-pill--green">Graded · ' +
+          escapeHtml(scoreText(t.score)) + " / " + escapeHtml(scoreText(t.max_score)) +
+          "</span>";
       } else if (t.submission_status === "submitted") {
-        statusPill = '<span class="ctask-pill ctask-pill--green">Turned in • Awaiting grade</span>';
+        statusPill = '<span class="ctask-pill">Turned in</span>';
       }
 
-      var submittedPreview = t.submission_text
-        ? '<p class="section-note" style="margin-top:0.5rem;"><strong>Your submission:</strong> ' +
-          escapeHtml(t.submission_text) +
-          "</p>"
+      var meta = [
+        selectedCls || hideClass ? "" : '<span title="Class code ' + escapeHtml(t.class_code) + '">' + escapeHtml(t.classroom_title) + "</span>",
+        dueTextHtml(t.due_date, isDone),
+        escapeHtml(scoreText(t.max_score)) + " pts"
+      ].filter(Boolean).join(" · ");
+
+      var hasWork = t.submission_text || (t.files && t.files.length);
+      var workHtml = hasWork
+        ? '<div class="ctask-block"><p class="ctask-block-label">Your work' +
+          (t.files && t.files.length ? "<span>" + t.files.length + (t.files.length === 1 ? " file" : " files") + "</span>" : "") +
+          "</p>" +
+          (t.submission_text ? "<p>" + escapeHtml(t.submission_text) + "</p>" : "") +
+          fileLinksHtml(t.files, FILES_SHOWN) +
+          "</div>"
         : "";
-      if (t.files && t.files.length) {
-        submittedPreview +=
-          '<div class="section-note" style="margin-top:0.35rem;"><strong>Attached ' +
-          (t.files.length === 1 ? "file" : "files") +
-          ":</strong> " +
-          fileLinksHtml(t.files) +
-          "</div>";
-      }
 
+      var feedbackHtml =
+        isGraded && t.feedback
+          ? '<div class="ctask-block ctask-block--feedback"><p class="ctask-block-label">Teacher feedback</p><p>' +
+            escapeHtml(t.feedback) +
+            "</p></div>"
+          : "";
+
+      // graded work can't be changed, so there's no button at all
       var actionHtml = isGraded
-        ? '<span class="ctask-pill ctask-pill--muted">Submission locked after grading</span>'
-        : '<button type="button" class="classroom-button classroom-primary" data-submit-ctask="' +
-          escapeHtml(t.id) +
-          '">' +
-          (t.submission_id ? "Update Submission" : "Submit Work") +
-          "</button>";
+        ? ""
+        : '<div class="ctask-card-actions"><button type="button" class="classroom-button classroom-primary" data-submit-ctask="' +
+          escapeHtml(t.id) + '">' +
+          (t.submission_id ? "Update submission" : "Submit work") +
+          "</button></div>";
 
-      return [
-        '<article class="content-card" style="margin-top:0.75rem;">',
-        '  <div style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;margin-bottom:0.4rem;">',
-        '    <span class="ctask-pill">' +
-          escapeHtml(t.class_code) +
-          " • " +
-          escapeHtml(t.classroom_title) +
-          "</span>",
-        "    " + duePillHtml(t.due_date, isDone),
-        '    <span class="ctask-pill ctask-pill--muted">' + escapeHtml(t.max_score) + " pts</span>",
-        "    " + statusPill,
-        "  </div>",
-        '  <h4 style="margin:0.25rem 0;">' + escapeHtml(t.title) + "</h4>",
-        '  <p style="margin:0.35rem 0 0.65rem 0;">' + escapeHtml(t.description) + "</p>",
-        submittedPreview,
-        gradeHtml,
-        '  <div style="margin-top:0.75rem;">' + actionHtml + "</div>",
-        "</article>"
-      ].join("\n");
+      return {
+        head: "<div><h4>" + escapeHtml(t.title) + '</h4><p class="ctask-meta">' + meta + "</p></div>" + statusPill,
+        body: (t.description ? '<p class="ctask-desc">' + escapeHtml(t.description) + "</p>" : "") + workHtml + feedbackHtml + actionHtml
+      };
+    }
+
+    // to do: a full card each, since that's where the button is
+    function cardHtml(t) {
+      var parts = taskParts(t);
+      return '<article class="content-card ctask-card"><div class="ctask-card-head">' + parts.head + "</div>" + parts.body + "</article>";
+    }
+
+    // turned in / graded: one line each, opens to the full card
+    function rowHtml(t, hideClass) {
+      var parts = taskParts(t, hideClass);
+      return (
+        '<details class="ctask-row"><summary class="ctask-card-head">' + parts.head +
+        '<svg class="icon ctask-row-chevron" aria-hidden="true"><use href="#i-chevron-down" /></svg></summary>' +
+        '<div class="ctask-row-body">' + parts.body + "</div></details>"
+      );
+    }
+
+    // key = "todo", "turned", "graded" or "graded:<class id>"
+    function moreButton(key, left) {
+      if (left <= 0) return "";
+      var step = TASKS_PER_STEP[key.split(":")[0]];
+      return (
+        '<button type="button" class="classroom-button ctask-more" data-ctask-more="' + key + '">' +
+        (left <= step ? "Show " + left + " more" : "Show " + step + " more <span>(" + left + " left)</span>") +
+        "</button>"
+      );
+    }
+
+    // what's still to do first; the most urgent on top. no due date goes last
+    var byDue = function (dir) {
+      return function (x, y) {
+        if (!x.due_date !== !y.due_date) return x.due_date ? -1 : 1;
+        return (x.due_date < y.due_date ? -1 : x.due_date > y.due_date ? 1 : 0) * dir || Number(y.id) - Number(x.id);
+      };
+    };
+    var groups = {
+      todo: visibleTasks.filter(function (t) { return t.submission_status !== "submitted" && t.submission_status !== "graded"; }).sort(byDue(1)),
+      turned: visibleTasks.filter(function (t) { return t.submission_status === "submitted"; }).sort(byDue(1)),
+      graded: visibleTasks.filter(function (t) { return t.submission_status === "graded"; }).sort(byDue(-1))
+    };
+    var shown = taskState.studentShown;
+    shown.graded = shown.graded || TASKS_PER_STEP.graded;
+
+    var html =
+      '<section class="ctask-group" aria-labelledby="ctask-group-todo"><h4 class="ctask-group-title" id="ctask-group-todo">To do <span class="ctask-count">' +
+      groups.todo.length + "</span></h4>" +
+      (groups.todo.length
+        ? groups.todo.slice(0, shown.todo).map(cardHtml).join("") + moreButton("todo", groups.todo.length - shown.todo)
+        : '<p class="section-note">You\'re all caught up. New tasks show up here and in your notifications.</p>') +
+      "</section>";
+
+    function shownFor(key) {
+      if (shown[key] == null) shown[key] = TASKS_PER_STEP[key.split(":")[0]];
+      return shown[key];
+    }
+
+    // graded, across several classes: a plain heading per class (no extra layer to open),
+    // newest first inside each, and "Show more" per class so one busy class doesn't bury the rest
+    function gradedHtml(list) {
+      var classIds = [];
+      list.forEach(function (t) {
+        if (classIds.indexOf(String(t.classroom_id)) === -1) classIds.push(String(t.classroom_id));
+      });
+      if (selectedCls || classIds.length < 2) {
+        return '<div class="ctask-rows">' + list.slice(0, shownFor("graded")).map(function (t) { return rowHtml(t); }).join("") + "</div>" +
+          moreButton("graded", list.length - shownFor("graded"));
+      }
+      return classIds
+        .map(function (cid) {
+          var mine = list.filter(function (t) { return String(t.classroom_id) === cid; });
+          var key = "graded:" + cid;
+          return (
+            '<div class="ctask-class-block" data-ctask-block="' + key + '">' +
+            '<h5 class="ctask-class-title" title="Class code ' + escapeHtml(mine[0].class_code) + '">' + escapeHtml(mine[0].classroom_title) + "</h5>" +
+            '<div class="ctask-rows">' + mine.slice(0, shownFor(key)).map(function (t) { return rowHtml(t, true); }).join("") + "</div>" +
+            moreButton(key, mine.length - shownFor(key)) +
+            "</div>"
+          );
+        })
+        .join("");
+    }
+
+    [["turned", "Turned in"], ["graded", "Graded"]].forEach(function (g) {
+      var list = groups[g[0]];
+      if (!list.length) return;
+      html +=
+        '<details class="ctask-group" data-ctask-group="' + g[0] + '"' + (taskState.studentOpen[g[0]] ? " open" : "") + ">" +
+        '<summary class="ctask-group-title">' + g[1] + ' <span class="ctask-count">' + list.length + "</span>" +
+        '<svg class="icon ctask-row-chevron" aria-hidden="true"><use href="#i-chevron-down" /></svg></summary>' +
+        (g[0] === "graded"
+          ? gradedHtml(list)
+          : '<div class="ctask-rows">' + list.slice(0, shownFor("turned")).map(function (t) { return rowHtml(t); }).join("") + "</div>" +
+            moreButton("turned", list.length - shownFor("turned"))) +
+        "</details>";
     });
 
-    listHolder.innerHTML =
-      '<h3 style="margin-top:0.5rem;">Assigned Classroom Tasks' +
-      headingSuffix +
-      "</h3>" +
-      html.join("");
+    listHolder.innerHTML = heading + html;
+
+    // remember which groups are open across re-renders (class filter, after submitting)
+    var groupEls = listHolder.querySelectorAll("[data-ctask-group]");
+    for (var gi = 0; gi < groupEls.length; gi++) {
+      groupEls[gi].addEventListener("toggle", function () {
+        taskState.studentOpen[this.getAttribute("data-ctask-group")] = this.open;
+      });
+    }
+    if (!listHolder.dataset.moreBound) {
+      listHolder.dataset.moreBound = "1";
+      listHolder.addEventListener("click", function (e) {
+        var more = e.target.closest("[data-ctask-more]");
+        if (more) {
+          var g = more.getAttribute("data-ctask-more");
+          var before = taskState.studentShown[g];
+          taskState.studentShown[g] += TASKS_PER_STEP[g.split(":")[0]];
+          renderStudentTaskSection();
+          // keep keyboard focus in the list: on the first newly shown item
+          var items = listHolder.querySelectorAll(
+            g === "todo"
+              ? "section.ctask-group .ctask-card"
+              : g.indexOf(":") > -1
+                ? '[data-ctask-block="' + g + '"] .ctask-row > summary'
+                : '[data-ctask-group="' + g + '"] .ctask-row > summary'
+          );
+          var first = items[before];
+          if (first) {
+            if (!first.matches("summary")) first.tabIndex = -1;
+            first.focus();
+          }
+          return;
+        }
+        var filesMore = e.target.closest("[data-ctask-files-more]");
+        if (filesMore) {
+          var wrap = filesMore.parentNode;
+          var hiddenTiles = wrap.querySelectorAll(".ctask-file-tile[hidden]");
+          for (var h = 0; h < hiddenTiles.length; h++) hiddenTiles[h].hidden = false;
+          if (hiddenTiles[0]) hiddenTiles[0].focus();
+          filesMore.remove();
+        }
+      });
+    }
 
     var subBtns = listHolder.querySelectorAll("[data-submit-ctask]");
     for (var i = 0; i < subBtns.length; i++) {

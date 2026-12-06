@@ -83,49 +83,51 @@
 
     studentCardsEl.innerHTML = state.classrooms
       .map(function (cls) {
-        var meta = escapeHtml(cls.subject);
-        if (cls.section) {
-          meta = meta + " • " + escapeHtml(cls.section);
-        }
-        return [
-          '<article class="content-card" data-class-id="' + escapeHtml(cls.id) + '">',
-          "  <h3>" + escapeHtml(cls.title) + "</h3>",
-          '  <p class="section-note">' + meta + "</p>",
-          "  <p><strong>Teacher:</strong> " + escapeHtml(cls.teacher_name ? cls.teacher_name : "Instructor") + "</p>",
-          "  <p><strong>Code:</strong> <code>" + escapeHtml(cls.class_code) + "</code></p>",
+        var meta = [cls.subject, cls.section, cls.teacher_name || "Instructor"]
+          .filter(Boolean)
+          .map(escapeHtml)
+          .join(" · ");
+        return (
+          '<article class="content-card class-card" data-class-id="' + escapeHtml(cls.id) + '">' +
+          '<div class="class-card-head"><h3>' + escapeHtml(cls.title) + "</h3>" +
+          '<span class="class-card-code" title="Class code">' + escapeHtml(cls.class_code) + "</span></div>" +
+          '<p class="class-card-meta">' + meta + "</p>" +
           "</article>"
-        ].join("\n");
+        );
       })
       .join("");
 
     if (studentDetailEl) {
       studentDetailEl.hidden = false;
+      var postsHeading = '<h3 class="ctask-section-title">Class posts</h3>';
       if (!state.posts.length) {
         studentDetailEl.innerHTML =
-          '<p class="section-note" style="margin-top:1rem;">No class announcements or materials posted yet.</p>';
+          postsHeading + '<p class="section-note">Nothing posted yet. Announcements and materials from your teachers show up here.</p>';
       } else {
         var studentPosts = state.posts.map(function (p) {
           var cls = findClassById(p.classroom_id);
-          var clsTitle = cls ? cls.title : "Class";
-          return [
-            '<article class="content-card" style="margin-top:0.75rem;">',
-            '  <p class="section-note">' +
-              escapeHtml(clsTitle) +
-              " • Posted by " +
-              escapeHtml(p.author_name ? p.author_name : "Teacher") +
-              " • " +
-              escapeHtml(p.created_at ? p.created_at : "") +
-              "</p>",
-            "  <h4>" + escapeHtml(p.title) + "</h4>",
-            "  <p>" + escapeHtml(p.content) + "</p>",
+          var meta = [cls ? cls.title : "Class", p.author_name || "Teacher", postDate(p.created_at)]
+            .filter(Boolean)
+            .map(escapeHtml)
+            .join(" · ");
+          return (
+            '<article class="content-card class-post">' +
+            "<h4>" + escapeHtml(p.title) + "</h4>" +
+            '<p class="class-card-meta">' + meta + "</p>" +
+            '<p class="class-post-body">' + escapeHtml(p.content) + "</p>" +
             "</article>"
-          ].join("\n");
+          );
         });
-
-        studentDetailEl.innerHTML =
-          '<h3 style="margin-top:1rem;">Class Updates & Materials</h3>' + studentPosts.join("");
+        studentDetailEl.innerHTML = postsHeading + studentPosts.join("");
       }
     }
+  }
+
+  // "2026-12-06 14:05:00" -> "Dec 6, 2026"
+  function postDate(value) {
+    if (!value) return "";
+    var d = new Date(String(value).replace(" ", "T"));
+    return isNaN(d) ? String(value) : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   }
 
   function loadClassroom() {

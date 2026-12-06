@@ -790,8 +790,14 @@ section + .content-card {
   font-size: 0.875rem;
 }
 
-.content-card > .section-note {
+/* a note right under a card's heading reads as its subtitle: pull it up to the heading.
+   anywhere else it keeps normal spacing (it used to overlap the paragraph above it) */
+.content-card > h3 + .section-note {
   margin: calc(var(--space-2) * -1) 0 var(--space-4);
+}
+
+.content-card > .section-note:last-child {
+  margin-bottom: 0;
 }
 
 .text-link {
@@ -982,34 +988,6 @@ section + .content-card {
 
 .metrics-header .card-title {
   margin: 0;
-}
-
-.live-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--brand-soft);
-  color: var(--brand);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: live-pulse 2.4s ease-in-out infinite;
-}
-
-@keyframes live-pulse {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .metrics-kpi-grid {
@@ -3344,7 +3322,6 @@ body.focus-mode #focus > h2 {
   }
 
   #add-task-btn .btn-label,
-  #user-label,
   .user-menu .chevron {
     display: none;
   }
@@ -5246,5 +5223,41 @@ body.focus-mode #focus > h2 {
 @media (prefers-reduced-motion: reduce) {
   .notif-panel {
     animation: none;
+  }
+}
+
+/* ---------- student classroom: class cards and posts ---------- */
+.class-card { display: grid; align-content: start; gap: 0.35rem; cursor: pointer; }
+.classroom-grid > .class-card { margin: 0; }
+.class-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+.class-card-head h3 { margin: 0; font-size: 1.05rem; }
+.class-card-code {
+  flex: none; padding: 0.15rem 0.5rem; border-radius: var(--r-sm);
+  background: var(--surface-hover); color: var(--text-2);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.75rem; font-weight: 600;
+}
+.class-card-meta { margin: 0; color: var(--text-3); font-size: 0.8125rem; }
+.class-post { display: grid; gap: 0.35rem; margin: 0; }
+/* the detail area is a grid with its own gap */
+#student-class-detail .ctask-section-title { margin: 0; }
+.class-post h4 { margin: 0; }
+.class-post-body { margin: 0.25rem 0 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- header on tablets ----------
+   brand, search, Add task, Focus mode, the bell and the account button don't fit
+   below ~1100px: the account button shows just the avatar. the name stays readable
+   by screen readers so the button keeps its label (it used to lose it on phones) */
+@media (max-width: 1100px) {
+  #user-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .user-menu .chevron {
+    display: none;
   }
 }
