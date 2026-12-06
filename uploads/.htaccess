@@ -1,0 +1,2 @@
+# uploaded files are only served through api/submission_file.php, which checks access
+Require all denied

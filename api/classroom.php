@@ -8,6 +8,7 @@ ini_set('display_errors', '0');
 
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
+require __DIR__ . '/../includes/submission_files.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -359,6 +360,9 @@ try {
                 reply(['ok' => false, 'message' => 'Invalid class ID.'], 400);
             }
 
+            ensure_submission_files_table($conn);
+            $orphanFiles = collect_submission_files($conn, 'c.id = ?', 'i', [$id]);
+
             if ($isAdmin) {
                 $stmt = mysqli_prepare($conn, 'DELETE FROM classrooms WHERE id = ?');
                 mysqli_stmt_bind_param($stmt, 'i', $id);
@@ -370,6 +374,10 @@ try {
             mysqli_stmt_execute($stmt);
             if (mysqli_stmt_affected_rows($stmt) === 0) {
                 reply(['ok' => false, 'message' => 'Class not found or not owned by you.'], 404);
+            }
+
+            foreach ($orphanFiles as $f) {
+                delete_submission_file($f);
             }
 
             write_audit($conn, $userId, 'DELETE', 'classroom', 'CLASS-' . $id, 'Class deleted');

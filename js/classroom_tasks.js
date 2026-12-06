@@ -47,7 +47,17 @@
       ".ctask-workspace-banner { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; padding:1rem 1.25rem; border-radius:14px; background:linear-gradient(135deg, rgba(46,229,157,0.12), rgba(46,229,157,0.03)); border:1px solid rgba(46,229,157,0.35); margin-bottom:1rem; }",
       ".ctask-meter-track { width:100%; height:10px; border-radius:999px; background:rgba(255,255,255,0.08); overflow:hidden; margin-top:0.4rem; }",
       ".ctask-meter-fill { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg, #2ee59d, #10b981); transition:width 0.3s ease; }",
-      ".ctask-class-card-active { outline:2px solid #2ee59d !important; box-shadow:0 0 0 4px rgba(46,229,157,0.12); }"
+      ".ctask-class-card-active { outline:2px solid #2ee59d !important; box-shadow:0 0 0 4px rgba(46,229,157,0.12); }",
+      ".ctask-dropzone { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0.3rem; padding:1.1rem 1rem; border:2px dashed rgba(255,255,255,0.22); border-radius:12px; background:rgba(255,255,255,0.03); text-align:center; cursor:pointer; transition:border-color 0.15s ease, background 0.15s ease; }",
+      ".ctask-dropzone:hover, .ctask-dropzone:focus-visible { border-color:rgba(46,229,157,0.6); outline:none; }",
+      ".ctask-dropzone.is-dragover { border-color:#2ee59d; background:rgba(46,229,157,0.1); }",
+      ".ctask-dropzone[hidden] { display:none; }",
+      ".ctask-file-list { display:grid; gap:0.4rem; margin-top:0.5rem; }",
+      ".ctask-file-list:empty { display:none; }",
+      ".ctask-file-chip { display:flex; align-items:center; justify-content:space-between; gap:0.75rem; padding:0.5rem 0.8rem; border-radius:10px; background:rgba(46,229,157,0.08); border:1px solid rgba(46,229,157,0.3); }",
+      ".ctask-file-chip .ctask-file-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }",
+      ".ctask-file-links { display:flex; flex-direction:column; gap:0.25rem; }",
+      ".ctask-file-link { color:#2ee59d; text-decoration:underline; word-break:break-all; }"
     ].join("\n");
     document.head.appendChild(style);
   }
@@ -96,12 +106,62 @@
     showToast(message, isError);
   }
 
+  // keep these in sync with includes/submission_files.php
+  var MAX_FILE_BYTES = 10 * 1024 * 1024;
+  var MAX_FILES = 10;
+  var MAX_BATCH_BYTES = 35 * 1024 * 1024; // stays under PHP's post_max_size (40M on XAMPP)
+  var ALLOWED_EXT = [
+    "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "odt", "ods", "odp", "rtf",
+    "txt", "md", "csv",
+    "png", "jpg", "jpeg", "gif", "webp",
+    "zip", "rar", "7z",
+    "py", "java", "c", "cpp", "h", "cs", "js", "ts", "html", "css", "php", "sql", "json"
+  ];
+
+  function formatBytes(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  // f = { id, file_name, file_size } from the API
+  function fileLinkHtml(f) {
+    if (!f || !f.id) return "";
+    return (
+      '<span><a class="ctask-file-link" href="api/submission_file.php?id=' +
+      encodeURIComponent(f.id) +
+      '">📎 ' +
+      escapeHtml(f.file_name) +
+      "</a>" +
+      (f.file_size ? ' <span class="section-note">(' + formatBytes(f.file_size) + ")</span>" : "") +
+      "</span>"
+    );
+  }
+
+  function fileLinksHtml(files) {
+    if (!Array.isArray(files) || !files.length) return "";
+    return '<span class="ctask-file-links">' + files.map(fileLinkHtml).join("") + "</span>";
+  }
+
+  function checkFile(file) {
+    var label = '"' + file.name + '"';
+    var ext = String(file.name || "").split(".").pop().toLowerCase();
+    if (file.name.indexOf(".") === -1 || ALLOWED_EXT.indexOf(ext) === -1) {
+      return label + " is a file type that is not allowed. Try PDF, Word, PowerPoint, Excel, images, text/code or a ZIP.";
+    }
+    if (file.size <= 0) return label + " is empty.";
+    if (file.size > MAX_FILE_BYTES) return label + " is too big. The limit is 10 MB per file.";
+    return "";
+  }
+
   function postTaskAction(payload) {
+    var isForm = typeof FormData !== "undefined" && payload instanceof FormData;
     return fetch(API_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: isForm ? {} : { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify(payload)
+      body: isForm ? payload : JSON.stringify(payload)
     }).then(function (res) {
       return res.json().then(function (data) {
         if (!res.ok || !data || !data.ok) {
@@ -150,6 +210,12 @@
 
     overlay.addEventListener("click", function (e) {
       if (e.target === overlay) closeModal();
+    });
+    // a file dropped just outside the drop box would otherwise open in the tab and lose the form
+    ["dragover", "drop"].forEach(function (evt) {
+      overlay.addEventListener(evt, function (e) {
+        e.preventDefault();
+      });
     });
     byId("ctask-modal-close").addEventListener("click", closeModal);
     byId("ctask-modal-cancel").addEventListener("click", closeModal);
@@ -441,7 +507,14 @@
       bodyHtml: [
         '<div style="padding:0.75rem;border-radius:8px;background:rgba(255,255,255,0.04);">',
         '  <div class="section-note" style="margin-bottom:0.35rem;">Student Submission</div>',
-        '  <div style="white-space:pre-wrap;word-break:break-word;">' + escapeHtml(sub.submission_text) + "</div>",
+        sub.submission_text
+          ? '  <div style="white-space:pre-wrap;word-break:break-word;">' + escapeHtml(sub.submission_text) + "</div>"
+          : "",
+        sub.files && sub.files.length
+          ? '  <div style="margin-top:' + (sub.submission_text ? "0.6rem" : "0") + ';">' +
+            fileLinksHtml(sub.files) +
+            "</div>"
+          : "",
         "</div>",
         "<div>",
         '  <label for="ctask-modal-score">Score (0 – ' + escapeHtml(maxScore) + ")</label>",
@@ -704,6 +777,13 @@
             var btnLabel = s.status === "graded" ? "Edit grade" : "Review submission";
             var preview = String(s.submission_text || "");
             if (preview.length > 90) preview = preview.slice(0, 90) + "…";
+            var nFiles = s.files ? s.files.length : 0;
+            if (nFiles) {
+              preview =
+                (preview ? preview + " • " : "") +
+                "📎 " +
+                (nFiles === 1 ? s.files[0].file_name : nFiles + " files");
+            }
 
             return [
               "<tr>",
@@ -893,6 +973,14 @@
           escapeHtml(t.submission_text) +
           "</p>"
         : "";
+      if (t.files && t.files.length) {
+        submittedPreview +=
+          '<div class="section-note" style="margin-top:0.35rem;"><strong>Attached ' +
+          (t.files.length === 1 ? "file" : "files") +
+          ":</strong> " +
+          fileLinksHtml(t.files) +
+          "</div>";
+      }
 
       var actionHtml = isGraded
         ? '<span class="ctask-pill ctask-pill--muted">Submission locked after grading</span>'
@@ -943,6 +1031,16 @@
         if (!target || target.submission_status === "graded") return;
 
         var existing = target.submission_text ? String(target.submission_text) : "";
+        var existingFiles = Array.isArray(target.files) ? target.files.slice() : [];
+        var removedIds = [];
+        var pickedFiles = [];
+        var saving = false;
+
+        var keptFiles = function () {
+          return existingFiles.filter(function (f) {
+            return removedIds.indexOf(f.id) === -1;
+          });
+        };
 
         openModal({
           title: "Submit Work — " + target.title,
@@ -959,20 +1057,51 @@
             '  <div class="section-note" style="margin-bottom:0.25rem;">Instructions</div>',
             "  <div>" + escapeHtml(target.description) + "</div>",
             "</div>",
+            '<p class="section-note" style="margin:0;">Type an answer, attach files, or both. You need at least one.</p>',
             "<div>",
             '  <label for="ctask-modal-submission">Your answer, notes, or link</label>',
-            '  <textarea id="ctask-modal-submission" rows="4" required placeholder="Type your answer or paste a Google Drive / GitHub link...">' +
+            '  <textarea id="ctask-modal-submission" rows="4" placeholder="Type your answer or paste a Google Drive / GitHub link...">' +
               escapeHtml(existing) +
               "</textarea>",
+            "</div>",
+            "<div>",
+            '  <label for="ctask-file-input">Attach files</label>',
+            '  <div id="ctask-dropzone" class="ctask-dropzone" role="button" tabindex="0" aria-label="Choose files to attach, or drag them here">',
+            '    <div style="font-size:1.4rem;line-height:1;">📄</div>',
+            "    <div><strong>Drag files here</strong> or click to browse</div>",
+            '    <div class="section-note" id="ctask-dropzone-hint"></div>',
+            "  </div>",
+            '  <input id="ctask-file-input" type="file" multiple hidden accept="' +
+              ALLOWED_EXT.map(function (e) { return "." + e; }).join(",") +
+              '" />',
+            '  <div id="ctask-file-list" class="ctask-file-list"></div>',
             "</div>"
           ].join("\n"),
           onSave: function () {
+            if (saving) return;
             var answer = ((byId("ctask-modal-submission") || {}).value || "").trim();
-            postTaskAction({
-              action: "submit_task",
-              task_id: taskId,
-              submission_text: answer
-            })
+            if (!answer && !pickedFiles.length && !keptFiles().length) {
+              setModalError("Please write an answer, paste a link, or attach a file.");
+              return;
+            }
+
+            var form = new FormData();
+            form.append("action", "submit_task");
+            form.append("task_id", String(taskId));
+            form.append("submission_text", answer);
+            pickedFiles.forEach(function (f) {
+              form.append("files[]", f);
+            });
+            removedIds.forEach(function (id) {
+              form.append("remove_files[]", String(id));
+            });
+
+            var saveBtn = byId("ctask-modal-save");
+            saving = true;
+            saveBtn.disabled = true;
+            saveBtn.textContent = pickedFiles.length ? "Uploading…" : "Saving…";
+
+            postTaskAction(form)
               .then(function (data) {
                 closeModal();
                 showNotice(notice, data.message || "Submission saved!", false);
@@ -980,9 +1109,128 @@
               })
               .catch(function (err) {
                 setModalError(err.message);
+              })
+              .then(function () {
+                saving = false;
+                saveBtn.disabled = false;
+                saveBtn.textContent = "Turn In Work";
               });
           }
         });
+
+        var dropzone = byId("ctask-dropzone");
+        var fileInput = byId("ctask-file-input");
+        var listEl = byId("ctask-file-list");
+        var hintEl = byId("ctask-dropzone-hint");
+
+        var chipHtml = function (innerHtml, kind, key) {
+          return (
+            '<div class="ctask-file-chip"><span class="ctask-file-name">' +
+            innerHtml +
+            '</span><button type="button" class="classroom-button" data-remove-' +
+            kind +
+            '="' +
+            escapeHtml(key) +
+            '" aria-label="Remove file">Remove</button></div>'
+          );
+        };
+
+        var renderFileUi = function () {
+          var kept = keptFiles();
+          var total = kept.length + pickedFiles.length;
+          var html = kept.map(function (f) {
+            return chipHtml(fileLinkHtml(f), "existing", f.id);
+          });
+          pickedFiles.forEach(function (f, i) {
+            html.push(
+              chipHtml(
+                "📎 " + escapeHtml(f.name) + ' <span class="section-note">(' + formatBytes(f.size) + ")</span>",
+                "picked",
+                i
+              )
+            );
+          });
+          listEl.innerHTML = html.join("");
+
+          dropzone.hidden = total >= MAX_FILES;
+          hintEl.textContent =
+            "PDF, Word, PowerPoint, Excel, images, code or ZIP • up to 10 MB each • " +
+            total + " of " + MAX_FILES + " files";
+        };
+
+        listEl.addEventListener("click", function (e) {
+          var btn = e.target.closest("button");
+          if (!btn) return;
+          if (btn.hasAttribute("data-remove-picked")) {
+            pickedFiles.splice(Number(btn.getAttribute("data-remove-picked")), 1);
+          } else if (btn.hasAttribute("data-remove-existing")) {
+            removedIds.push(Number(btn.getAttribute("data-remove-existing")));
+          }
+          setModalError("");
+          renderFileUi();
+        });
+
+        var takeFiles = function (fileList) {
+          var incoming = Array.prototype.slice.call(fileList || []);
+          if (!incoming.length) return;
+          var problems = [];
+          var room = MAX_FILES - keptFiles().length - pickedFiles.length;
+          var batchBytes = pickedFiles.reduce(function (sum, f) { return sum + f.size; }, 0);
+
+          incoming.forEach(function (file) {
+            var problem = checkFile(file);
+            if (!problem && room <= 0) {
+              problem = "You can attach up to " + MAX_FILES + " files. Put the rest in a ZIP.";
+            }
+            if (!problem && batchBytes + file.size > MAX_BATCH_BYTES) {
+              problem = "That's too much to upload at once (35 MB max). Turn in what you have, then add the rest with Update Submission.";
+            }
+            var dup = pickedFiles.some(function (f) {
+              return f.name === file.name && f.size === file.size;
+            });
+            if (problem) {
+              if (problems.indexOf(problem) === -1) problems.push(problem);
+            } else if (!dup) {
+              pickedFiles.push(file);
+              room--;
+              batchBytes += file.size;
+            }
+          });
+
+          setModalError(problems.join(" "));
+          renderFileUi();
+        };
+
+        dropzone.addEventListener("click", function () {
+          fileInput.click();
+        });
+        dropzone.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            fileInput.click();
+          }
+        });
+        fileInput.addEventListener("change", function () {
+          takeFiles(fileInput.files);
+          fileInput.value = "";
+        });
+        ["dragenter", "dragover"].forEach(function (evt) {
+          dropzone.addEventListener(evt, function (e) {
+            e.preventDefault();
+            dropzone.classList.add("is-dragover");
+          });
+        });
+        ["dragleave", "drop"].forEach(function (evt) {
+          dropzone.addEventListener(evt, function (e) {
+            e.preventDefault();
+            dropzone.classList.remove("is-dragover");
+          });
+        });
+        dropzone.addEventListener("drop", function (e) {
+          takeFiles(e.dataTransfer && e.dataTransfer.files);
+        });
+
+        renderFileUi();
       });
     }
   }

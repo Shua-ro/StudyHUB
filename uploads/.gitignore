@@ -1,0 +1,4 @@
+# keep the folder and its access rules, not the uploaded files
+*
+!.gitignore
+!.htaccess

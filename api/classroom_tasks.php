@@ -4,6 +4,7 @@ ini_set('display_errors', '0');
 
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
+require __DIR__ . '/../includes/submission_files.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -103,6 +104,8 @@ try {
             mysqli_free_result($extra);
         }
     }
+
+    ensure_submission_files_table($conn);
 
     $userId  = (int) $user['id'];
     $role    = (string) ($user['role'] ?? 'student');
@@ -316,11 +319,25 @@ try {
                 [$userId, $userId]
             );
 
+            $filesBySub = files_for_submissions($conn, array_column($tasks, 'submission_id'));
+            foreach ($tasks as &$row) {
+                $row['files'] = $filesBySub[(int) $row['submission_id']] ?? [];
+            }
+            unset($row);
+
             foreach ($tasks as $row) {
                 if ($row['submission_id'] !== null) {
                     $submissions[] = $row;
                 }
             }
+        }
+
+        if ($isStaff) {
+            $filesBySub = files_for_submissions($conn, array_column($submissions, 'id'));
+            foreach ($submissions as &$row) {
+                $row['files'] = $filesBySub[(int) $row['id']] ?? [];
+            }
+            unset($row);
         }
 
         reply([
@@ -344,7 +361,13 @@ try {
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $in = json_decode(file_get_contents('php://input'), true);
+        // a request bigger than post_max_size arrives with $_POST and $_FILES both empty
+        if (empty($_POST) && empty($_FILES) && stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/') === 0) {
+            reply(['ok' => false, 'message' => 'Those files are too big to send at once. Try fewer or smaller files.'], 413);
+        }
+
+        // submissions with a file come in as multipart form data, everything else is JSON
+        $in = isset($_POST['action']) ? $_POST : json_decode(file_get_contents('php://input'), true);
         if (!is_array($in)) {
             reply(['ok' => false, 'message' => 'Invalid request data.'], 400);
         }
@@ -413,6 +436,8 @@ try {
                 reply(['ok' => false, 'message' => 'Invalid task ID.'], 400);
             }
 
+            $orphanFiles = collect_submission_files($conn, 'ct.id = ?', 'i', [$taskId]);
+
             if (in_array($role, ['admin', 'super_admin'], true)) {
                 $del = run_exec($conn, 'DELETE FROM classroom_tasks WHERE id = ?', 'i', [$taskId]);
             } else {
@@ -430,6 +455,10 @@ try {
                 reply(['ok' => false, 'message' => 'Task not found or not owned by you.'], 404);
             }
 
+            foreach ($orphanFiles as $f) {
+                delete_submission_file($f);
+            }
+
             write_audit($conn, $userId, 'DELETE', 'classroom_task', 'CTASK-' . $taskId, 'Classroom task deleted');
             reply(['ok' => true, 'message' => 'Task deleted.']);
         }
@@ -441,12 +470,11 @@ try {
 
             $taskId         = (int) ($in['task_id'] ?? 0);
             $submissionText = trim((string) ($in['submission_text'] ?? ''));
+            $uploads        = uploaded_files_list('files');
+            $removeIds      = array_values(array_filter(array_map('intval', (array) ($in['remove_files'] ?? []))));
 
             if ($taskId <= 0) {
                 reply(['ok' => false, 'message' => 'Invalid task ID.'], 400);
-            }
-            if ($submissionText === '') {
-                reply(['ok' => false, 'message' => 'Please enter your answer or submission link/notes.'], 400);
             }
 
             $chkRows = fetch_all_rows(
@@ -473,17 +501,96 @@ try {
                 reply(['ok' => false, 'message' => 'This submission is already graded and cannot be updated.'], 403);
             }
 
-            run_exec(
-                $conn,
-                'INSERT INTO classroom_submissions (task_id, student_id, submission_text, status, submitted_at)
-                 VALUES (?, ?, ?, \'submitted\', NOW())
-                 ON DUPLICATE KEY UPDATE
-                   submission_text = VALUES(submission_text),
-                   status = \'submitted\',
-                   submitted_at = NOW()',
-                'iis',
-                [$taskId, $userId, $submissionText]
-            );
+            // files already on this submission, and which of them the student asked to remove
+            $keptFiles = [];
+            $removedFiles = [];
+            if (!empty($existingSub)) {
+                $current = fetch_all_rows(
+                    $conn,
+                    'SELECT id, file_path FROM classroom_submission_files WHERE submission_id = ?',
+                    'i',
+                    [(int) $existingSub[0]['id']]
+                );
+                foreach ($current as $f) {
+                    if (in_array((int) $f['id'], $removeIds, true)) {
+                        $removedFiles[] = $f;
+                    } else {
+                        $keptFiles[] = $f;
+                    }
+                }
+            }
+
+            if ($submissionText === '' && !$uploads && !$keptFiles) {
+                reply(['ok' => false, 'message' => 'Please write an answer, paste a link, or attach a file.'], 400);
+            }
+            if (count($keptFiles) + count($uploads) > SUBMISSION_MAX_FILES) {
+                reply(['ok' => false, 'message' => 'You can attach up to ' . SUBMISSION_MAX_FILES . ' files. Remove some, or put them in a ZIP.'], 400);
+            }
+
+            // check every file before saving any, so a bad one doesn't leave the rest half-uploaded
+            try {
+                foreach ($uploads as $up) {
+                    check_submission_upload($up);
+                }
+            } catch (InvalidArgumentException $e) {
+                reply(['ok' => false, 'message' => $e->getMessage()], 400);
+            }
+
+            $stored = [];
+            mysqli_begin_transaction($conn);
+            try {
+                run_exec(
+                    $conn,
+                    'INSERT INTO classroom_submissions (task_id, student_id, submission_text, status, submitted_at)
+                     VALUES (?, ?, ?, \'submitted\', NOW())
+                     ON DUPLICATE KEY UPDATE
+                       submission_text = VALUES(submission_text),
+                       status = \'submitted\',
+                       submitted_at = NOW()',
+                    'iis',
+                    [$taskId, $userId, $submissionText]
+                );
+                $subRow = fetch_all_rows(
+                    $conn,
+                    'SELECT id FROM classroom_submissions WHERE task_id = ? AND student_id = ? LIMIT 1',
+                    'ii',
+                    [$taskId, $userId]
+                );
+                $submissionId = (int) $subRow[0]['id'];
+
+                foreach ($removedFiles as $f) {
+                    run_exec(
+                        $conn,
+                        'DELETE FROM classroom_submission_files WHERE id = ? AND submission_id = ?',
+                        'ii',
+                        [(int) $f['id'], $submissionId]
+                    );
+                }
+
+                foreach ($uploads as $up) {
+                    $file = store_submission_upload($up);
+                    $stored[] = $file[0];
+                    run_exec(
+                        $conn,
+                        'INSERT INTO classroom_submission_files (submission_id, file_path, file_name, file_size)
+                         VALUES (?, ?, ?, ?)',
+                        'issi',
+                        [$submissionId, $file[0], $file[1], $file[2]]
+                    );
+                }
+
+                mysqli_commit($conn);
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                foreach ($stored as $s) {
+                    delete_submission_file($s);
+                }
+                throw $e;
+            }
+
+            foreach ($removedFiles as $f) {
+                delete_submission_file($f['file_path']);
+            }
 
             write_audit($conn, $userId, 'SUBMIT', 'classroom_task', 'CTASK-' . $taskId, 'Submitted work');
             reply(['ok' => true, 'message' => 'Submission saved!']);
