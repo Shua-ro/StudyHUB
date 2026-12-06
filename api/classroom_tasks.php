@@ -6,6 +6,7 @@ require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/submission_files.php';
 require __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/tasks.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -431,6 +432,8 @@ try {
             $newId = (int) $ins['insert_id'];
             write_audit($conn, $userId, 'CREATE', 'classroom_task', 'CTASK-' . $newId, $title);
 
+            sync_class_tasks_for($conn, class_student_ids($conn, $classroomId));   // into each student's Tasks list
+
             $class = fetch_all_rows($conn, 'SELECT title FROM classrooms WHERE id = ?', 'i', [$classroomId]);
             notify_users(
                 $conn,
@@ -457,6 +460,7 @@ try {
             }
 
             $orphanFiles = collect_submission_files($conn, 'ct.id = ?', 'i', [$taskId]);
+            $taskClass = fetch_all_rows($conn, 'SELECT classroom_id FROM classroom_tasks WHERE id = ?', 'i', [$taskId]);
 
             if (in_array($role, ['admin', 'super_admin'], true)) {
                 $del = run_exec($conn, 'DELETE FROM classroom_tasks WHERE id = ?', 'i', [$taskId]);
@@ -477,6 +481,9 @@ try {
 
             foreach ($orphanFiles as $f) {
                 delete_submission_file($f);
+            }
+            if ($taskClass) {
+                sync_class_tasks_for($conn, class_student_ids($conn, (int) $taskClass[0]['classroom_id']));
             }
 
             write_audit($conn, $userId, 'DELETE', 'classroom_task', 'CTASK-' . $taskId, 'Classroom task deleted');
@@ -613,6 +620,7 @@ try {
             }
 
             write_audit($conn, $userId, 'SUBMIT', 'classroom_task', 'CTASK-' . $taskId, 'Submitted work');
+            sync_class_tasks($conn, $userId);   // their Tasks copy moves to In review
 
             $info = fetch_all_rows(
                 $conn,
@@ -700,6 +708,7 @@ try {
             );
 
             write_audit($conn, $userId, 'GRADE', 'classroom_submission', 'CSUB-' . $submissionId, 'Score: ' . $score);
+            sync_class_tasks($conn, (int) $subRows[0]['student_id']);   // their Tasks copy moves to Done
 
             $regrade = $subRows[0]['status'] === 'graded';
             notify_users(

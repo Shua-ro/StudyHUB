@@ -13,7 +13,7 @@ $currentUser = require_login();   // not logged in -> login.html
 // no caching, Back shouldn't show the dashboard after logout
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
-$tasks = get_tasks_for_user($conn, (int) $currentUser['id']);
+$tasks = get_tasks_for_user($conn, (int) $currentUser['id'], $currentUser['role']);
 $schedules = get_schedules_for_user($conn, (int) $currentUser['id']);
 $notes = get_notes_for_user($conn, (int) $currentUser['id']);
 $auditLog = get_audit_for_user($conn, (int) $currentUser['id']);

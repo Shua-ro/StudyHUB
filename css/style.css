@@ -1419,6 +1419,40 @@ td .btn {
 }
 
 /* status pills */
+/* a task copied from the student's class (Tasks list, Next up, task details) */
+/* always on its own line under the title, so every class task row has the same shape */
+.class-task-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.class-task-chip .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.class-task-note {
+  margin: 0 0 var(--space-3);
+  color: var(--text-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.class-task-note .class-task-chip {
+  display: inline-flex;
+  margin: 0 4px 0 0;
+}
+
 .status-pill {
   display: inline-flex;
   align-items: center;

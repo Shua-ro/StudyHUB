@@ -87,7 +87,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   updated_at              DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_tasks_user_status (user_id, status),
-  KEY idx_tasks_user_due    (user_id, due_date)
+  KEY idx_tasks_user_due    (user_id, due_date),
+  -- a classroom task copied into a student's list ("CTASK-<classroom_tasks.id>"), once per student
+  UNIQUE KEY uq_tasks_class_link (user_id, classroom_assignment_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS task_history (

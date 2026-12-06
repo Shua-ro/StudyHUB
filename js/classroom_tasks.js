@@ -19,6 +19,18 @@
 
   window.classroomTaskState = taskState;
 
+  // the Tasks page's "Turn in" button: show just this class's tasks
+  // (app.js has already switched to the Classroom page)
+  window.showClassroomClass = function (classId) {
+    if (!classId || !findClassById(classId)) return;
+    taskState.selectedClassId = String(classId);
+    syncAllClassSelects();
+    updateCardHighlights();
+    filterOtherPostsBySelectedClass();
+    renderTeacherTaskSections();
+    renderStudentTaskSection();
+  };
+
   // student list: how many tasks each group shows before "Show more", and how many tiles per submission
   // (to do items are full cards, so fewer of them; done ones are one-line rows)
   var TASKS_PER_STEP = { todo: 5, turned: 10, graded: 5 };
@@ -1547,6 +1559,8 @@
               .then(function (data) {
                 closeModal();
                 showNotice(notice, data.message || "Submission saved!", false);
+                // the task's copy on the Tasks page moves to In review
+                window.dispatchEvent(new CustomEvent("studyhub:class-task-submitted", { detail: { taskId: taskId } }));
                 return loadClassroomTasks();
               })
               .catch(function (err) {

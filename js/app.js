@@ -37,6 +37,33 @@ function isFinished(task) {
   return task.status === "Done" || task.status === "Archived";
 }
 
+// a task copied from the student's class (includes/tasks.php keeps it in step).
+// the teacher owns title, instructions and due date; turning work in moves it to
+// In review and the grade moves it to Done, so by hand it can only be started,
+// put back, or archived once graded
+const CLASS_TASK_MOVES = new Set([
+  "To do>In progress",
+  "In progress>To do",
+  "Done>Archived",
+]);
+function isClassTask(task) {
+  return Boolean(task?.classroomAssignmentId);
+}
+function classTaskMoveAllowed(task, nextStatus) {
+  return !isClassTask(task) || CLASS_TASK_MOVES.has(`${task.status}>${nextStatus}`);
+}
+function classChipHTML(task) {
+  return isClassTask(task)
+    ? `<span class="class-task-chip"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg>Class task</span>`
+    : "";
+}
+// "Turn in" while there's still work to do, nothing once it's turned in
+function turnInButtonHTML(task, className = "") {
+  if (!isClassTask(task) || task.classroomId == null) return "";
+  if (task.status !== "To do" && task.status !== "In progress") return "";
+  return `<button type="button" class="${className}" data-action="open-class" data-class-id="${escapeHTML(task.classroomId)}" aria-label="Turn in ${escapeHTML(task.title)} in Classroom">Turn in</button>`;
+}
+
 // allowed status moves
 const TRANSITION_MATRIX = {
   "To do": {
@@ -739,7 +766,7 @@ function normalize(value) {
 }
 
 function canEditTask(task) {
-  return !isFinished(task) && !task.classroomAssignmentId;
+  return !isFinished(task);
 }
 
 function showMessage(message) {
@@ -948,8 +975,10 @@ function getAvailableTransitions(task) {
     ? TRANSITION_MATRIX[task.status]
     : {};
 
-  return Object.entries(transitions).filter(([, transition]) =>
-    TRANSITION_CONDITIONS[transition.condition](task),
+  return Object.entries(transitions).filter(
+    ([nextStatus, transition]) =>
+      classTaskMoveAllowed(task, nextStatus) &&
+      TRANSITION_CONDITIONS[transition.condition](task),
   );
 }
 
@@ -976,6 +1005,13 @@ function evaluateTransition(task, nextStatus) {
     return {
       allowed: false,
       message: `Transition from "${task.status}" to "${nextStatus}" is not allowed.`,
+    };
+  }
+
+  if (!classTaskMoveAllowed(task, nextStatus)) {
+    return {
+      allowed: false,
+      message: "Turn in your work in Classroom; this task moves on its own when you do.",
     };
   }
 
@@ -1031,7 +1067,7 @@ function renderRecords(records) {
 
       return `
         <tr data-id="${task.id}">
-          <td>${escapeHTML(task.title)}</td>
+          <td>${escapeHTML(task.title)}${classChipHTML(task)}</td>
           <td>${escapeHTML(task.subject)}</td>
           <td>${escapeHTML(task.dueDate)}</td>
           <td>${escapeHTML(task.priority)}</td>
@@ -1055,6 +1091,7 @@ function renderRecords(records) {
                   `,
                 )
                 .join("")}
+              ${turnInButtonHTML(task)}
             </div>
           </td>
         </tr>
@@ -1149,14 +1186,14 @@ function renderNextUp() {
       return `
         <li class="next-up-item">
           <div class="next-up-text">
-            <p class="next-up-title">${escapeHTML(task.title)}</p>
+            <p class="next-up-title">${escapeHTML(task.title)}${classChipHTML(task)}</p>
             <p class="next-up-meta">${escapeHTML(task.subject)} · ${escapeHTML(task.status)}</p>
           </div>
           <span class="due-badge" data-tone="${badge.tone}">${escapeHTML(badge.text)}</span>
           ${
             transition
               ? `<button type="button" class="btn" data-action="transition" data-id="${escapeHTML(task.id)}" data-next-status="${escapeHTML(nextStatus)}">${escapeHTML(transition.actionLabel)}</button>`
-              : ""
+              : turnInButtonHTML(task, "btn")
           }
         </li>`;
     })
@@ -1682,7 +1719,11 @@ function renderArchives() {
             </details>
           </td>
           <td>
-            <button type="button" class="btn-danger" data-archive-action="delete" data-id="${escapeHTML(task.id)}" aria-label="Delete ${escapeHTML(task.title)}">Delete</button>
+            ${
+              isClassTask(task)
+                ? `<span class="section-note">Kept with your class</span>`
+                : `<button type="button" class="btn-danger" data-archive-action="delete" data-id="${escapeHTML(task.id)}" aria-label="Delete ${escapeHTML(task.title)}">Delete</button>`
+            }
           </td>
         </tr>
       `;
@@ -1854,7 +1895,23 @@ function renderDetails() {
       </ol>`
     : "<p>No status changes yet.</p>";
   const editing = state.editingRecord === task.id && canEditTask(task);
-  const editMarkup = editing
+  const priorityOptions = ["Low", "Medium", "High"]
+    .map(
+      (priority) =>
+        `<option value="${priority}" ${task.priority === priority ? "selected" : ""}>${priority}</option>`,
+    )
+    .join("");
+  const editMarkup = editing && isClassTask(task)
+    ? `
+        <form id="task-edit-form" data-id="${escapeHTML(task.id)}">
+          <p class="section-note">Your teacher sets the title, instructions and due date. You choose the priority.</p>
+          <label for="edit-priority">Priority</label>
+          <select id="edit-priority" name="priority">${priorityOptions}</select>
+          <button type="submit">Save changes</button>
+          <button type="button" data-action="cancel-edit">Cancel</button>
+        </form>
+      `
+    : editing
     ? `
         <form id="task-edit-form" data-id="${escapeHTML(task.id)}">
           <label for="edit-title">Title</label>
@@ -1890,11 +1947,16 @@ function renderDetails() {
             `,
           )
           .join("")}
-        ${allowedOn(CAPABILITIES.TASK_EDIT_OWN, task) && canEditTask(task) ? `<button type="button" data-action="edit" data-id="${escapeHTML(task.id)}">Edit task</button>` : ""}
+        ${allowedOn(CAPABILITIES.TASK_EDIT_OWN, task) && canEditTask(task) ? `<button type="button" data-action="edit" data-id="${escapeHTML(task.id)}">${isClassTask(task) ? "Change priority" : "Edit task"}</button>` : ""}
+        ${isClassTask(task) && task.classroomId != null ? `<button type="button" data-action="open-class" data-class-id="${escapeHTML(task.classroomId)}">Open in Classroom</button>` : ""}
       </div>`;
+  const classNote = isClassTask(task)
+    ? `<p class="class-task-note">${classChipHTML(task)} From your class. Turning in your work moves it to In review, and your grade moves it to Done.</p>`
+    : "";
 
   details.innerHTML = `
     <h3 id="task-details-title">Task details</h3>
+    ${classNote}
     <dl>
       <dt>ID</dt>
       <dd>${escapeHTML(task.id)}</dd>
@@ -1909,7 +1971,7 @@ function renderDetails() {
       <dd>${escapeHTML(task.description)}</dd>
 
       <dt>Due date</dt>
-      <dd>${escapeHTML(task.dueDate)}</dd>
+      <dd>${escapeHTML(task.dueDate || "No due date")}</dd>
 
       <dt>Priority</dt>
       <dd>${escapeHTML(task.priority)}</dd>
@@ -2117,7 +2179,10 @@ function updateTask(id, updates) {
     return false;
   }
 
-  if (!updates.title.trim() || !updates.subject.trim() || !updates.dueDate) {
+  // a classroom task: only the priority is the student's
+  if (isClassTask(task)) {
+    updates = { priority: updates.priority };
+  } else if (!updates.title.trim() || !updates.subject.trim() || !updates.dueDate) {
     showMessage("Title, subject, and due date are required.");
     return false;
   }
@@ -3566,6 +3631,40 @@ document.querySelector("#add-task-btn")?.addEventListener("click", () => {
 document.querySelector("#next-up-list")?.addEventListener("click", (event) => {
   const button = event.target.closest('[data-action="transition"]');
   if (button) transitionTask(button.dataset.id, button.dataset.nextStatus);
+});
+
+// "Turn in" / "Open in Classroom" on a classroom task: its class, in Classroom
+document.addEventListener("click", (event) => {
+  const button = event.target.closest('[data-action="open-class"]');
+  if (!button || !goToSection("student-classroom")) return;
+  window.showClassroomClass?.(button.dataset.classId);
+  window.scrollTo({ top: 0 });
+});
+
+// work turned in from Classroom: the task's copy here moves to In review right away
+// (the server has already done the same, see sync_class_tasks)
+window.addEventListener("studyhub:class-task-submitted", (event) => {
+  const key = `CTASK-${event.detail?.taskId}`;
+  const task = state.records.find((record) => record.classroomAssignmentId === key);
+  if (!task || (task.status !== "To do" && task.status !== "In progress")) return;
+  state.records = state.records.map((record) =>
+    record === task
+      ? {
+          ...record,
+          status: "In review",
+          workflowHistory: [
+            ...(record.workflowHistory ?? []),
+            {
+              timestamp: new Date().toISOString(),
+              previousStatus: record.status,
+              nextStatus: "In review",
+              actionLabel: "Turned in",
+            },
+          ],
+        }
+      : record,
+  );
+  render();
 });
 
 // start focus opens the timer
@@ -5410,99 +5509,6 @@ runWorkflowTransitionAssertions();
 const CLASSROOMS_KEY = "studyhub-classes-v1";
 const LEGACY_CLASSROOM_KEY = "studyhub-classroom-v1";
 
-function syncClassroomAssignments() {
-  if (currentView !== "student" || !session.userId) return false;
-
-  let classes;
-  try {
-    const raw = localStorage.getItem(CLASSROOMS_KEY);
-    classes = raw === null ? [] : JSON.parse(raw);
-    if (!Array.isArray(classes)) {
-      throw new Error("Saved classrooms must be a list.");
-    }
-  } catch (error) {
-    console.error("Unable to load classroom assignments into Tasks.", error);
-    showMessage("Classroom assignments could not be loaded into Tasks.");
-    return false;
-  }
-
-  const priorAssignedTasks = getAllTasks().filter(
-    (task) => task.classroomAssignmentId,
-  );
-  const priorByAssignment = new Map(
-    priorAssignedTasks.map((task) => [task.classroomAssignmentId, task]),
-  );
-  const archivedAssignments = new Set(
-    state.archivedRecords
-      .filter((task) => task.classroomAssignmentId)
-      .map((task) => task.classroomAssignmentId),
-  );
-  const assignedTasks = [];
-
-  for (const item of classes) {
-    if (
-      !item ||
-      !Array.isArray(item.studentIds) ||
-      !item.studentIds.includes(session.userId) ||
-      !Array.isArray(item.posts)
-    ) {
-      continue;
-    }
-
-    for (const post of item.posts) {
-      if (
-        !post ||
-        post.type !== "Assignment" ||
-        typeof post.id !== "string" ||
-        !post.id ||
-        typeof post.title !== "string"
-      ) {
-        continue;
-      }
-
-      const assignmentId = `${item.id}:${post.id}`;
-      const previous = priorByAssignment.get(assignmentId);
-      assignedTasks.push({
-        id: previous?.id ?? `CLASS-${item.id}-${post.id}`,
-        title: post.title,
-        subject: item.subject || item.name || "Classroom assignment",
-        description: post.body || "",
-        dueDate: post.dueDate || "",
-        priority: previous?.priority ?? "Medium",
-        status: previous?.status ?? "To do",
-        createdAt: post.createdAt || new Date().toISOString(),
-        estimatedMinutes: previous?.estimatedMinutes ?? 30,
-        workflowHistory: previous?.workflowHistory ?? [],
-        classroomAssignmentId: assignmentId,
-        classroomId: item.id,
-        classroomName: item.name || "",
-        teacherName: item.teacherName || "",
-      });
-    }
-  }
-
-  const currentAssignmentIds = new Set(
-    assignedTasks.map((task) => task.classroomAssignmentId),
-  );
-  state.records = [
-    ...state.records.filter((task) => !task.classroomAssignmentId),
-    ...assignedTasks.filter(
-      (task) => !archivedAssignments.has(task.classroomAssignmentId),
-    ),
-  ];
-  state.archivedRecords = [
-    ...state.archivedRecords.filter(
-      (task) =>
-        !task.classroomAssignmentId ||
-        currentAssignmentIds.has(task.classroomAssignmentId),
-    ),
-    ...assignedTasks.filter((task) =>
-      archivedAssignments.has(task.classroomAssignmentId),
-    ),
-  ];
-  return true;
-}
-
 function readClassrooms() {
   try {
     const saved = localStorage.getItem(CLASSROOMS_KEY);
@@ -5825,18 +5831,11 @@ document.querySelector("#app")?.addEventListener("submit", (e) => {
   }
 });
 window.addEventListener("storage", (e) => {
-  if (e.key === CLASSROOMS_KEY) {
-    if (currentView === "teacher") renderClassroom();
-    if (syncClassroomAssignments()) render();
-  }
+  if (e.key === CLASSROOMS_KEY && currentView === "teacher") renderClassroom();
 });
 window.addEventListener("studyhub:classrooms-updated", () => {
-  if (currentView === "teacher") {
-    renderClassroom();
-  }
-  if (syncClassroomAssignments()) render();
+  if (currentView === "teacher") renderClassroom();
 });
-if (syncClassroomAssignments()) render();
 clearLegacyTeacherSamples();
 renderClassroom();
 

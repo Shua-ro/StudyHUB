@@ -10,6 +10,7 @@ require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/submission_files.php';
 require __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/tasks.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -282,6 +283,7 @@ try {
             mysqli_stmt_execute($ins);
 
             write_audit($conn, $userId, 'JOIN', 'classroom', 'CLASS-' . $classroomId, $code);
+            sync_class_tasks($conn, $userId);   // the class's tasks go into their Tasks list
             notify_users(
                 $conn,
                 [(int) $classroom['teacher_id']],
@@ -362,6 +364,7 @@ try {
             }
 
             mysqli_stmt_execute($stmt);
+            sync_class_tasks_for($conn, class_student_ids($conn, $id));   // the class name is their tasks' subject
             write_audit($conn, $userId, 'UPDATE', 'classroom', 'CLASS-' . $id, $title);
             reply(['ok' => true, 'message' => 'Class updated.']);
         }
@@ -374,6 +377,7 @@ try {
 
             ensure_submission_files_table($conn);
             $orphanFiles = collect_submission_files($conn, 'c.id = ?', 'i', [$id]);
+            $members = class_student_ids($conn, $id);
 
             if ($isAdmin) {
                 $stmt = mysqli_prepare($conn, 'DELETE FROM classrooms WHERE id = ?');
@@ -391,6 +395,7 @@ try {
             foreach ($orphanFiles as $f) {
                 delete_submission_file($f);
             }
+            sync_class_tasks_for($conn, $members);   // its tasks leave their Tasks lists
 
             write_audit($conn, $userId, 'DELETE', 'classroom', 'CLASS-' . $id, 'Class deleted');
             reply(['ok' => true, 'message' => 'Class deleted.']);

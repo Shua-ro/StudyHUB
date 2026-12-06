@@ -22,7 +22,8 @@ function task_number($id)
 // only returns it if it's theirs, otherwise null
 function find_task($conn, $taskId, $userId)
 {
-    $stmt = mysqli_prepare($conn, 'SELECT id, title, status FROM tasks WHERE id = ? AND user_id = ?');
+    $stmt = mysqli_prepare($conn,
+        'SELECT id, title, status, classroom_assignment_id FROM tasks WHERE id = ? AND user_id = ?');
     mysqli_stmt_bind_param($stmt, 'ii', $taskId, $userId);
     mysqli_stmt_execute($stmt);
     $result = mysqli_stmt_get_result($stmt);
@@ -169,11 +170,23 @@ try {
     // update details
     if ($action === 'update') {
         $taskId = task_number($input['id'] ?? '');
-        if (!find_task($conn, $taskId, $userId)) {
+        $task = find_task($conn, $taskId, $userId);
+        if (!$task) {
             reply(['ok' => false, 'message' => 'Task not found.'], 404);
         }
 
         $u = $input['updates'] ?? [];
+
+        // a classroom task: the teacher owns the rest, the student only sets priority
+        if ($task['classroom_assignment_id'] !== null) {
+            $priority = in_array($u['priority'] ?? '', $priorities, true) ? $u['priority'] : 'Medium';
+            $stmt = mysqli_prepare($conn, 'UPDATE tasks SET priority = ? WHERE id = ? AND user_id = ?');
+            mysqli_stmt_bind_param($stmt, 'sii', $priority, $taskId, $userId);
+            mysqli_stmt_execute($stmt);
+            write_audit($conn, $userId, 'UPDATE', 'task', 'TASK-' . $taskId, "Priority: $priority");
+            reply(['ok' => true]);
+        }
+
         $title   = mb_substr(trim($u['title'] ?? ''), 0, 100);
         $subject = mb_substr(trim($u['subject'] ?? ''), 0, 80);
         if ($title === '' || $subject === '') {
@@ -211,6 +224,13 @@ try {
         $previous = $task['status'];
         $label    = mb_substr((string) ($input['actionLabel'] ?? ''), 0, 60);
 
+        // a classroom task moves to In review / Done when work is turned in / graded.
+        // by hand the student can only start it, put it back, or archive it once graded
+        $classMoves = ['To do>In progress', 'In progress>To do', 'Done>Archived'];
+        if ($task['classroom_assignment_id'] !== null && !in_array("$previous>$next", $classMoves, true)) {
+            reply(['ok' => false, 'message' => 'Turn in your work in Classroom; this task moves on its own when you do.'], 409);
+        }
+
         $stmt = mysqli_prepare($conn, 'UPDATE tasks SET status = ? WHERE id = ? AND user_id = ?');
         mysqli_stmt_bind_param($stmt, 'sii', $next, $taskId, $userId);
         mysqli_stmt_execute($stmt);
@@ -238,6 +258,10 @@ try {
         // only archived stuff can be deleted, active tasks have to be done + archived first
         if ($task['status'] !== 'Archived') {
             reply(['ok' => false, 'message' => 'Only archived tasks can be deleted.'], 409);
+        }
+        // it would come straight back while the class still has it
+        if ($task['classroom_assignment_id'] !== null) {
+            reply(['ok' => false, 'message' => "Classroom tasks stay while they're in your class."], 409);
         }
 
         // history rows get cascaded

@@ -91,7 +91,9 @@ function clean_backup($data)
         }
     }
 
-    $rawTasks = array_merge($data['records'], $data['archivedRecords']);
+    // classroom tasks come from the classes, not the backup (they'd be duplicated)
+    $rawTasks = array_values(array_filter(array_merge($data['records'], $data['archivedRecords']),
+        fn ($t) => !(is_array($t) && !empty($t['classroomAssignmentId']))));
     if (count($rawTasks) > MAX_TASKS || count($data['schedules']) > MAX_SCHEDULES || count($data['notes']) > MAX_NOTES) {
         throw new ImportError('The backup is too large to import.');
     }
@@ -189,8 +191,10 @@ function clean_backup($data)
 function replace_user_data($conn, $userId, $clean)
 {
     // task_history goes with the tasks (cascade)
+    // classroom tasks stay: they belong to the class, and keep the student's priority
     foreach (['tasks', 'schedules', 'notes'] as $table) {
-        $stmt = mysqli_prepare($conn, "DELETE FROM $table WHERE user_id = ?");
+        $stmt = mysqli_prepare($conn, "DELETE FROM $table WHERE user_id = ?"
+            . ($table === 'tasks' ? ' AND classroom_assignment_id IS NULL' : ''));
         mysqli_stmt_bind_param($stmt, 'i', $userId);
         mysqli_stmt_execute($stmt);
     }
