@@ -89,6 +89,7 @@ function asset(string $path): string
         <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
         <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
         <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
         <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
         <symbol id="i-megaphone" viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1zM15 9a3 3 0 0 1 0 6M18 6a7 7 0 0 1 0 12"/></symbol>
         <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
@@ -151,6 +152,24 @@ function asset(string $path): string
       >
         Focus mode
       </button>
+
+      <div class="notif" id="notif" data-view="student teacher admin">
+        <button type="button" class="btn notif-toggle" id="notif-toggle" aria-expanded="false" aria-controls="notif-panel" aria-label="Notifications">
+          <svg class="icon" aria-hidden="true"><use href="#i-bell" /></svg>
+          <span class="notif-badge" id="notif-badge" aria-hidden="true" hidden></span>
+        </button>
+        <div class="notif-panel" id="notif-panel" role="region" aria-labelledby="notif-title" hidden>
+          <div class="notif-head">
+            <h2 id="notif-title" tabindex="-1">Notifications</h2>
+            <button type="button" class="notif-text-btn" id="notif-read-all" hidden>Mark all as read</button>
+          </div>
+          <div class="notif-list" id="notif-list"></div>
+          <div class="notif-foot" id="notif-foot" hidden>
+            <button type="button" class="notif-text-btn" id="notif-more">Show older</button>
+          </div>
+        </div>
+        <p class="sr-only" id="notif-live" role="status" aria-live="polite"></p>
+      </div>
 
       <details id="user-menu" class="user-menu" data-view="student teacher admin">
         <summary class="btn">
@@ -2094,5 +2113,6 @@ function asset(string $path): string
     <script src="<?= asset('js/pomodoro.js') ?>" defer></script>
     <script src="<?= asset('js/files.js') ?>" defer></script>
     <script src="<?= asset('js/profile_photo.js') ?>" defer></script>
+    <script src="<?= asset('js/notifications.js') ?>" defer></script>
   </body>
 </html>

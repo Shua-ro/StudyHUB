@@ -267,8 +267,31 @@ CREATE TABLE IF NOT EXISTS classroom_submission_files (
     REFERENCES classroom_submissions (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- the bell in the header. link = the page section the notification opens.
+-- (user, type, entity) keeps one unread notification per thing: see includes/notifications.php
+CREATE TABLE IF NOT EXISTS notifications (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  type        VARCHAR(40)     NOT NULL,
+  title       VARCHAR(200)    NOT NULL,
+  body        VARCHAR(500)    NULL,
+  link        VARCHAR(60)     NULL,
+  entity_type VARCHAR(30)     NULL,
+  entity_id   VARCHAR(64)     NULL,
+  actor_id    BIGINT UNSIGNED NULL,
+  read_at     DATETIME        NULL,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_notif_inbox (user_id, read_at, created_at),
+  KEY idx_notif_thing (user_id, type, entity_type, entity_id),
+  CONSTRAINT fk_notif_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_notif_actor FOREIGN KEY (actor_id)
+    REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 INSERT IGNORE INTO users (username, display_name, role, status, password_hash) VALUES
   ('superadmin@studyhub.local', 'Super Admin', 'super_admin', 'active', '$2y$12$iQNNZgUVyl3X2bTwJZU0BO3pTmfxQEmUTiBuawg9rdqZ3EVx0pb4.'),
   ('admin@studyhub.local',      'Admin',       'admin',       'active', '$2y$12$KqHHsXV1fd4n8/Ic7jkHo.Ah2pTCsJD4h6JBjFXhib6uSHlKb0zr.');
 
-SELECT 'StudyHub ready: 18 tables + admin accounts. Sign in as superadmin@studyhub.local / superadmin123' AS result;
+SELECT 'StudyHub ready: 19 tables + admin accounts. Sign in as superadmin@studyhub.local / superadmin123' AS result;

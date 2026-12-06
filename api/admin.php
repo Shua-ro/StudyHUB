@@ -6,6 +6,7 @@
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/settings.php';
 require __DIR__ . '/../includes/avatars.php';
+require __DIR__ . '/../includes/notifications.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -652,6 +653,11 @@ try {
             "Removed {$type['label']} $entityId \"{$item['title']}\" (reason: $reason)");
         mysqli_commit($conn);
 
+        // the owner's audit trail is on their Settings page
+        notify_users($conn, [$target['id']], 'content_removed',
+            "An administrator removed your {$type['label']} \"{$item['title']}\"", "Reason: $reason",
+            'settings', $me, $type['label'], $entityId);
+
         reply(['ok' => true, 'message' => ucfirst($type['label']) . " \"{$item['title']}\" was removed. "
             . "{$target['display_name']} will see a note in their audit trail."]);
     }
@@ -666,6 +672,11 @@ try {
         mysqli_stmt_bind_param($stmt, 'i', $target['id']);
         mysqli_stmt_execute($stmt);
         log_security_event('USER_APPROVED', $me, $target['id'], role_label($target['role']) . " account approved");
+        resolve_notifications($conn, 'teacher_pending', 'user', 'USER-' . $target['id']);
+        notify_users($conn, [$target['id']], 'account_approved',
+            'Your ' . role_label($target['role']) . ' account was approved',
+            $target['role'] === 'teacher' ? 'You can create classes and invite students with a class code.' : null,
+            $target['role'] === 'teacher' ? 'teacher-classroom' : null, $me, 'user', 'USER-' . $target['id']);
         reply(['ok' => true, 'message' => "{$target['display_name']} can now sign in."]);
     }
 
@@ -756,6 +767,10 @@ try {
 
         log_security_event('ROLE_CHANGE', $me, $target['id'],
             role_label($target['role']) . ' -> ' . role_label($newRole) . ($note !== '' ? " (reason: $note)" : ''));
+        notify_users($conn, [$target['id']], 'role_changed',
+            'Your role is now ' . role_label($newRole),
+            'Your pages and menu changed to match.' . ($note !== '' ? " Reason: $note" : ''),
+            null, $me, 'user', 'USER-' . $target['id']);
         reply(['ok' => true, 'message' => "{$target['display_name']} is now " . role_label($newRole) . '.']);
     }
 
@@ -813,6 +828,8 @@ try {
         log_security_event('USER_DELETED', $me, $target['id'],
             role_label($target['role']) . " {$target['username']} deleted (reason: $reason)");
         mysqli_commit($conn);
+        // their own notifications went with the account (cascade); clear the ones about them
+        resolve_notifications($conn, 'teacher_pending', 'user', 'USER-' . $target['id']);
 
         reply(['ok' => true, 'message' => "{$target['display_name']}'s account and data were deleted."]);
     }

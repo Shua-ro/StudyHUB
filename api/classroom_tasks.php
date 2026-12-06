@@ -5,6 +5,7 @@ ini_set('display_errors', '0');
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/submission_files.php';
+require __DIR__ . '/../includes/notifications.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -81,6 +82,12 @@ function write_audit($conn, $userId, $action, $entityType, $entityId, $details =
     } catch (Throwable $e) {
         // don't care if the audit log fails
     }
+}
+
+// 85.00 -> "85", 92.50 -> "92.5"
+function score_text($n)
+{
+    return rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.');
 }
 
 function clean_date_or_null($value)
@@ -423,6 +430,19 @@ try {
 
             $newId = (int) $ins['insert_id'];
             write_audit($conn, $userId, 'CREATE', 'classroom_task', 'CTASK-' . $newId, $title);
+
+            $class = fetch_all_rows($conn, 'SELECT title FROM classrooms WHERE id = ?', 'i', [$classroomId]);
+            notify_users(
+                $conn,
+                class_student_ids($conn, $classroomId),
+                'task_assigned',
+                'New task in ' . ($class[0]['title'] ?? 'your class') . ': ' . $title,
+                $dueDate ? 'Due ' . date('M j, Y', strtotime($dueDate)) : 'No due date',
+                'student-classroom',
+                $userId,
+                'classroom_task',
+                'CTASK-' . $newId
+            );
             reply(['ok' => true, 'id' => $newId, 'message' => 'Classroom task assigned!']);
         }
 
@@ -593,6 +613,29 @@ try {
             }
 
             write_audit($conn, $userId, 'SUBMIT', 'classroom_task', 'CTASK-' . $taskId, 'Submitted work');
+
+            $info = fetch_all_rows(
+                $conn,
+                'SELECT ct.title, c.title AS class_title, c.teacher_id
+                 FROM classroom_tasks ct INNER JOIN classrooms c ON c.id = ct.classroom_id
+                 WHERE ct.id = ?',
+                'i',
+                [$taskId]
+            );
+            if ($info) {
+                $fileCount = count($keptFiles) + count($uploads);
+                notify_users(
+                    $conn,
+                    [(int) $info[0]['teacher_id']],
+                    'work_submitted',
+                    $user['name'] . (empty($existingSub) ? ' turned in ' : ' updated their work on ') . $info[0]['title'],
+                    $info[0]['class_title'] . ($fileCount ? ' · ' . $fileCount . ($fileCount === 1 ? ' file' : ' files') : ''),
+                    'teacher-submissions',
+                    $userId,
+                    'classroom_submission',
+                    'CSUB-' . $submissionId
+                );
+            }
             reply(['ok' => true, 'message' => 'Submission saved!']);
         }
 
@@ -616,7 +659,7 @@ try {
             if (in_array($role, ['admin', 'super_admin'], true)) {
                 $subRows = fetch_all_rows(
                     $conn,
-                    'SELECT cs.id, ct.max_score
+                    'SELECT cs.id, cs.student_id, cs.status, ct.max_score, ct.title
                      FROM classroom_submissions cs
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                      WHERE cs.id = ?
@@ -627,7 +670,7 @@ try {
             } else {
                 $subRows = fetch_all_rows(
                     $conn,
-                    'SELECT cs.id, ct.max_score
+                    'SELECT cs.id, cs.student_id, cs.status, ct.max_score, ct.title
                      FROM classroom_submissions cs
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                      INNER JOIN classrooms c ON c.id = ct.classroom_id
@@ -657,6 +700,20 @@ try {
             );
 
             write_audit($conn, $userId, 'GRADE', 'classroom_submission', 'CSUB-' . $submissionId, 'Score: ' . $score);
+
+            $regrade = $subRows[0]['status'] === 'graded';
+            notify_users(
+                $conn,
+                [(int) $subRows[0]['student_id']],
+                'work_graded',
+                ($regrade ? 'Your grade was updated: ' : 'Your work was graded: ') . $subRows[0]['title'],
+                'Score ' . score_text($score) . ' / ' . score_text($maxScore)
+                    . ($feedback !== '' ? ' · "' . mb_strimwidth($feedback, 0, 120, '…') . '"' : ''),
+                'student-classroom',
+                $userId,
+                'classroom_submission',
+                'CSUB-' . $submissionId
+            );
             reply(['ok' => true, 'message' => 'Grade and feedback saved!']);
         }
 

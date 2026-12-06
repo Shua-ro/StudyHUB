@@ -9,6 +9,7 @@ ini_set('display_errors', '0');
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/submission_files.php';
+require __DIR__ . '/../includes/notifications.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -253,7 +254,7 @@ try {
                 reply(['ok' => false, 'message' => 'Please enter a class code.'], 400);
             }
 
-            $stmt = mysqli_prepare($conn, 'SELECT id, title FROM classrooms WHERE class_code = ? LIMIT 1');
+            $stmt = mysqli_prepare($conn, 'SELECT id, title, teacher_id FROM classrooms WHERE class_code = ? LIMIT 1');
             mysqli_stmt_bind_param($stmt, 's', $code);
             mysqli_stmt_execute($stmt);
             $classroom = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
@@ -281,6 +282,17 @@ try {
             mysqli_stmt_execute($ins);
 
             write_audit($conn, $userId, 'JOIN', 'classroom', 'CLASS-' . $classroomId, $code);
+            notify_users(
+                $conn,
+                [(int) $classroom['teacher_id']],
+                'student_joined',
+                $user['name'] . ' joined ' . $classroom['title'],
+                null,
+                'teacher-students',
+                $userId,
+                'classroom_member',
+                'CLASS-' . $classroomId . '-U' . $userId
+            );
             reply(['ok' => true, 'message' => 'Joined ' . $classroom['title'] . '!']);
         }
 
@@ -426,6 +438,22 @@ try {
 
             $newId = mysqli_insert_id($conn);
             write_audit($conn, $userId, 'CREATE', 'classroom_post', 'POST-' . $newId, $title);
+
+            $class = mysqli_prepare($conn, 'SELECT title FROM classrooms WHERE id = ?');
+            mysqli_stmt_bind_param($class, 'i', $classroomId);
+            mysqli_stmt_execute($class);
+            $classTitle = mysqli_fetch_assoc(mysqli_stmt_get_result($class))['title'] ?? 'your class';
+            notify_users(
+                $conn,
+                class_student_ids($conn, $classroomId),
+                'class_post',
+                $classTitle . ': ' . $title,
+                mb_strimwidth($content, 0, 140, '…'),
+                'student-classroom',
+                $userId,
+                'classroom_post',
+                'POST-' . $newId
+            );
             reply(['ok' => true, 'id' => (int) $newId, 'message' => 'Announcement posted!']);
         }
 

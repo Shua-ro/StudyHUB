@@ -4,6 +4,7 @@
 
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/settings.php';
+require __DIR__ . '/../includes/notifications.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -84,6 +85,9 @@ log_security_event('SIGNUP', $userId, $userId, role_label($role) . " account cre
 
 // teachers wait for approval, no session
 if ($status === 'pending') {
+    // tell whoever the permission matrix lets approve teachers
+    notify_users($conn, users_allowed_to($conn, 'user.approve', 'teacher'), 'teacher_pending',
+        "$name is waiting for approval", "New teacher account: $username", 'users', $userId, 'user', 'USER-' . $userId);
     reply([
         'ok'      => true,
         'pending' => true,

@@ -10,6 +10,7 @@ ini_set('display_errors', '0');
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/submission_files.php';
 require __DIR__ . '/../includes/avatars.php';
+require __DIR__ . '/../includes/notifications.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -332,6 +333,13 @@ try {
         mysqli_commit($conn);
 
         delete_submission_file($file['file_path']);
+
+        if ($isAdmin) {
+            notify_users($conn, [(int) $file['owner_id']], 'content_removed',
+                "An administrator removed your file \"{$file['file_name']}\"",
+                "From \"{$file['task_title']}\". Reason: $reason",
+                'files', $userId, 'file', $entityId);
+        }
 
         reply(['ok' => true, 'message' => $isAdmin
             ? "\"{$file['file_name']}\" was removed. {$file['owner_name']} will see a note in their activity."
