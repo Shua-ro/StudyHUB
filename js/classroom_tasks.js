@@ -62,19 +62,19 @@
       ".ctask-thumb { width:72px; height:72px; padding:0; border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,0.15); background:rgba(255,255,255,0.04); cursor:zoom-in; }",
       ".ctask-thumb:hover, .ctask-thumb:focus-visible { border-color:#2ee59d; outline:none; }",
       ".ctask-thumb img { width:100%; height:100%; object-fit:cover; display:block; }",
-      "#ctask-preview { position:fixed; inset:0; z-index:10001; background:rgba(0,0,0,0.88); display:flex; flex-direction:column; }",
+      "#ctask-preview { position:fixed; inset:0; z-index:10001; background:rgba(5,8,7,0.95); display:flex; flex-direction:column; }",
       "#ctask-preview[hidden] { display:none; }",
       ".ctask-pv-bar { display:flex; align-items:center; gap:0.75rem; padding:0.75rem 1rem; background:rgba(0,0,0,0.5); border-bottom:1px solid rgba(255,255,255,0.1); }",
       ".ctask-pv-title { flex:1; min-width:0; }",
       ".ctask-pv-name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }",
       ".ctask-pv-actions { display:flex; gap:0.5rem; flex-shrink:0; }",
-      ".ctask-pv-actions a { text-decoration:none; }",
+      ".ctask-pv-actions a { text-decoration:none; } #ctask-preview .ctask-pv-actions .btn { min-height:40px; } #ctask-preview .ctask-pv-icon { width:40px; min-width:40px; padding:0; }",
       ".ctask-pv-stage { position:relative; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:1rem 3.5rem; }",
       ".ctask-pv-stage img { max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; background:repeating-conic-gradient(#2a2a2a 0 25%, #333 0 50%) 0 0/20px 20px; }",
       ".ctask-pv-stage iframe { width:100%; height:100%; border:0; border-radius:6px; background:#fff; }",
       ".ctask-pv-stage pre { width:100%; height:100%; margin:0; overflow:auto; padding:1rem; border-radius:8px; background:#0d1117; color:#e6edf3; font-size:0.85rem; line-height:1.5; white-space:pre-wrap; word-break:break-word; tab-size:4; }",
       ".ctask-pv-msg { text-align:center; display:grid; gap:0.6rem; justify-items:center; max-width:420px; }",
-      ".ctask-pv-nav { position:absolute; top:50%; transform:translateY(-50%); width:2.6rem; height:2.6rem; border-radius:999px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.55); color:#fff; font-size:1.3rem; cursor:pointer; }",
+      ".ctask-pv-nav { position:absolute; top:50%; transform:translateY(-50%); width:44px; height:44px; display:grid; place-items:center; padding:0; border-radius:999px; border:1px solid rgba(255,255,255,0.2); background:rgba(0,0,0,0.55); color:#fff; font-size:1.3rem; cursor:pointer; }",
       ".ctask-pv-nav:hover, .ctask-pv-nav:focus-visible { border-color:#2ee59d; outline:none; }",
       ".ctask-pv-prev { left:0.6rem; } .ctask-pv-next { right:0.6rem; }",
       "@media (max-width: 640px) { .ctask-pv-stage { padding:0.5rem; } .ctask-pv-nav { top:auto; bottom:0.75rem; transform:none; } .ctask-pv-actions .ctask-pv-newtab { display:none; } }"
@@ -235,15 +235,15 @@
       '    <div class="section-note" id="ctask-pv-meta"></div>',
       "  </div>",
       '  <div class="ctask-pv-actions">',
-      '    <a class="classroom-button ctask-pv-newtab" id="ctask-pv-newtab" target="_blank" rel="noopener">Open in new tab</a>',
-      '    <a class="classroom-button" id="ctask-pv-download">Download</a>',
-      '    <button type="button" class="classroom-button" id="ctask-pv-close" aria-label="Close preview">✕</button>',
+      '    <a class="btn ctask-pv-newtab" id="ctask-pv-newtab" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg>Open in new tab</a>',
+      '    <a class="btn" id="ctask-pv-download"><svg class="icon" aria-hidden="true"><use href="#i-download" /></svg>Download</a>',
+      '    <button type="button" class="btn ctask-pv-icon" id="ctask-pv-close" aria-label="Close preview"><svg class="icon" aria-hidden="true"><use href="#i-x" /></svg></button>',
       "  </div>",
       "</div>",
       '<div class="ctask-pv-stage" id="ctask-pv-stage">',
-      '  <button type="button" class="ctask-pv-nav ctask-pv-prev" id="ctask-pv-prev" aria-label="Previous file">‹</button>',
+      '  <button type="button" class="ctask-pv-nav ctask-pv-prev" id="ctask-pv-prev" aria-label="Previous file"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left" /></svg></button>',
       '  <div id="ctask-pv-content" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"></div>',
-      '  <button type="button" class="ctask-pv-nav ctask-pv-next" id="ctask-pv-next" aria-label="Next file">›</button>',
+      '  <button type="button" class="ctask-pv-nav ctask-pv-next" id="ctask-pv-next" aria-label="Next file"><svg class="icon" aria-hidden="true"><use href="#i-arrow-right" /></svg></button>',
       "</div>"
     ].join("\n");
     document.body.appendChild(root);
@@ -290,11 +290,12 @@
 
     byId("ctask-pv-name").textContent = f.file_name;
     byId("ctask-pv-meta").textContent =
+      (f.context ? f.context + " • " : "") +
       (f.file_size ? formatBytes(f.file_size) : "") +
       (preview.group.length > 1 ? (f.file_size ? " • " : "") + (preview.index + 1) + " of " + preview.group.length : "");
     byId("ctask-pv-download").href = fileUrl(id, false);
     var newTab = byId("ctask-pv-newtab");
-    // style.display, not hidden: .classroom-button sets its own display
+    // style.display, not hidden: .btn sets its own display
     newTab.style.display = kind ? "" : "none";
     newTab.href = kind ? fileUrl(id, true) : "#";
     var navDisplay = preview.group.length < 2 ? "none" : "";

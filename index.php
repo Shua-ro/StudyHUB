@@ -164,6 +164,15 @@ function asset(string $path): string
             <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
             Profile
           </a>
+          <!-- on phones these leave the bottom bar (max 5 items) and live here instead -->
+          <a href="#files" class="user-menu-item nav-phone-only" data-go="files" data-view="student teacher">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>
+            Files
+          </a>
+          <a href="#system-checks" class="user-menu-item nav-phone-only" data-go="system-checks" data-view="admin">
+            <svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg>
+            System checks
+          </a>
           <a href="#settings" class="user-menu-item" data-go="settings" data-view="student">
             <svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg>
             Settings
@@ -199,7 +208,7 @@ function asset(string $path): string
         <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
         <li data-view="admin"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="admin"><a href="#admin-settings"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>Settings</span></a></li>
-        <li data-view="admin"><a href="#system-checks"><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg><span>System checks</span></a></li>
+        <li data-view="admin" class="nav-desktop-only"><a href="#system-checks"><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg><span>System checks</span></a></li>
         <li data-view="teacher"><a href="#teacher-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
         <li data-view="student">
           <a href="#dashboard" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a>
@@ -209,12 +218,12 @@ function asset(string $path): string
         <li data-view="teacher"><a href="#teacher-feedback"><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg><span>Feedback &amp; Grades</span></a></li>
         <li data-view="teacher"><a href="#teacher-analytics"><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg><span>Class Analytics</span></a></li>
         <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
-        <li data-view="teacher"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
+        <li data-view="teacher" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>Tasks</span></a></li>
         <li data-view="student"><a href="#schedules"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg><span>Schedules</span></a></li>
         <li data-view="student"><a href="#notes"><svg class="icon" aria-hidden="true"><use href="#i-note" /></svg><span>Notes</span></a></li>
         <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
-        <li data-view="student"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
+        <li data-view="student" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
       </ul>
     </nav>
 
@@ -1762,6 +1771,7 @@ function asset(string $path): string
                 <p id="files-delete-meta" class="section-note"></p>
               </div>
             </div>
+            <p id="files-delete-graded" class="field-hint" hidden>This work is already graded. The grade stays; only the file is removed.</p>
             <div id="files-delete-reason-field" class="files-reason" hidden>
               <label for="files-delete-reason">Reason</label>
               <textarea id="files-delete-reason" rows="3" maxlength="300" aria-describedby="files-delete-reason-hint"></textarea>
@@ -1794,7 +1804,7 @@ function asset(string $path): string
               <span class="avatar avatar-xl" id="profile-photo-preview" aria-hidden="true"></span>
               <div class="profile-photo-text">
                 <h3 id="profile-photo-title">Profile photo</h3>
-                <p class="section-note">Shown next to your name around StudyHub. JPG, PNG or WebP. You can also drop a photo here.</p>
+                <p class="section-note">Shown next to your name around StudyHub. JPG, PNG or WebP.<span class="photo-drop-hint"> You can also drop a photo on this card.</span></p>
                 <div class="profile-photo-actions">
                   <button type="button" class="btn" id="profile-photo-choose">
                     <svg class="icon" aria-hidden="true"><use href="#i-camera" /></svg>
@@ -1822,9 +1832,9 @@ function asset(string $path): string
                   </div>
                   <p id="photo-stage-hint" class="field-hint">Drag the photo, or use the buttons below.</p>
                   <div class="photo-zoom">
-                    <svg class="icon" aria-hidden="true"><use href="#i-minus" /></svg>
+                    <button type="button" class="btn photo-icon-btn" data-photo-zoom="-0.1" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="#i-minus" /></svg></button>
                     <input type="range" id="photo-zoom" min="100" max="400" step="1" value="100" aria-label="Zoom" />
-                    <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+                    <button type="button" class="btn photo-icon-btn" data-photo-zoom="0.1" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg></button>
                   </div>
                   <div class="photo-tools">
                     <button type="button" class="btn photo-icon-btn" data-photo-move="-1,0" aria-label="Move left"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left" /></svg></button>

@@ -126,7 +126,13 @@
       : role === "teacher"
         ? "Files students turned in to your classes"
         : "Everything you've turned in";
-    $("#files-sub").textContent = `${intro} · ${plural(d.stats.files, "file")}, ${formatBytes(d.stats.bytes)}`;
+    let sub = `${intro} · ${plural(d.stats.files, "file")}, ${formatBytes(d.stats.bytes)}`;
+    // profile photos and disk space aren't submission files, so they go here, not in the cards
+    if (isStaff && d.stats.avatars) {
+      sub += ` · ${plural(d.stats.avatars.files, "profile photo")}, ${formatBytes(d.stats.avatars.bytes)}`;
+      if (d.stats.diskFree != null) sub += ` · ${formatBytes(d.stats.diskFree)} free on disk`;
+    }
+    $("#files-sub").textContent = sub;
     $("#files-q").placeholder = role === "student" ? "File or task name" : "File, task or student name";
 
     renderStats(d, isStaff);
@@ -136,7 +142,15 @@
     renderPagination(d);
 
     if (window.classroomTasks?.registerFiles) {
-      window.classroomTasks.registerFiles(d.files.map((f) => ({ id: f.id, file_name: f.name, file_size: f.size })));
+      window.classroomTasks.registerFiles(
+        d.files.map((f) => ({
+          id: f.id,
+          file_name: f.name,
+          file_size: f.size,
+          // shown under the name in the preview, so staff know whose file it is
+          context: [f.student?.name, f.task].filter(Boolean).join(" · "),
+        })),
+      );
     }
   }
 
@@ -152,18 +166,14 @@
         <strong>${esc(value)}</strong>
         ${note ? `<p class="stat-note">${esc(note)}</p>` : ""}
       </article>`;
-    const docs = (t.doc?.files || 0) + (t.pdf?.files || 0);
+    // the last three cards add up to the first one
+    const sum = (keys, field) => keys.reduce((n, k) => n + (t[k]?.[field] || 0), 0);
+    const group = (keys) => [sum(keys, "files").toLocaleString(), formatBytes(sum(keys, "bytes"))];
     box.innerHTML =
       card("i-folder", "Submission files", d.stats.files.toLocaleString(), formatBytes(d.stats.bytes)) +
-      card("i-image", "Images", (t.image?.files || 0).toLocaleString(), formatBytes(t.image?.bytes || 0)) +
-      card("i-file", "Documents and PDFs", docs.toLocaleString(), formatBytes((t.doc?.bytes || 0) + (t.pdf?.bytes || 0))) +
-      card(
-        "i-user",
-        "Profile photos",
-        (d.stats.avatars?.files || 0).toLocaleString(),
-        formatBytes(d.stats.avatars?.bytes || 0) +
-          (d.stats.diskFree != null ? ` · ${formatBytes(d.stats.diskFree)} free on disk` : ""),
-      );
+      card("i-image", "Images", ...group(["image"])) +
+      card("i-file", "Documents and PDFs", ...group(["doc", "pdf"])) +
+      card("i-code", "Code and other", ...group(["code", "zip", "other"]));
   }
 
   function renderClassOptions(classes) {
@@ -237,7 +247,7 @@
             <div class="files-card-body">
               ${nameLink(f)}
               ${ownerHtml(f)}
-              <p class="files-meta" title="${esc(f.task)} · ${esc(f.className)}">${esc(f.task)} · ${esc(f.classCode)}</p>
+              <p class="files-meta" title="${esc(f.task)} · ${esc(f.className)} (${esc(f.classCode)})">${esc(f.task)} · ${esc(f.className)}</p>
               <p class="files-meta">${formatBytes(f.size)} · ${formatDate(f.uploadedAt)}</p>
               <div class="files-card-foot">${statusBadge(f)}<span class="files-actions">${actionsHtml(f)}</span></div>
             </div>
@@ -250,8 +260,8 @@
           (f) => `<li class="files-row">
             ${thumbHtml(f, group)}
             <div class="files-row-main">
-              <div class="files-row-title">${nameLink(f)} ${statusBadge(f)}</div>
-              <p class="files-meta">${f.student ? `${ownerHtml(f)} · ` : ""}${esc(f.task)} · ${esc(f.className)}</p>
+              <div class="files-row-title">${nameLink(f)}</div>
+              <p class="files-meta">${statusBadge(f)}${f.student ? ownerHtml(f) : ""}<span class="files-row-detail" title="${esc(f.task)} · ${esc(f.className)} (${esc(f.classCode)})">${esc(f.task)} · ${esc(f.className)}</span></p>
             </div>
             <span class="files-row-size">${formatBytes(f.size)}<br /><span>${formatDate(f.uploadedAt)}</span></span>
             <span class="files-actions">${actionsHtml(f)}</span>
@@ -315,6 +325,7 @@
     state.deleting = f;
     $("#files-delete-meta").textContent =
       `${f.name}${f.student ? ` from ${f.student.name}` : ""} · ${f.task}. This can't be undone.`;
+    $("#files-delete-graded").hidden = !f.graded;
     $("#files-delete-reason-field").hidden = !f.deleteNeedsReason;
     $("#files-delete-reason").value = "";
     $("#files-delete-message").hidden = true;

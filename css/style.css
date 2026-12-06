@@ -4385,6 +4385,7 @@ body.focus-mode #focus > h2 {
 .photo-editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 150px;
+  min-width: 0;
   gap: var(--space-5);
   align-items: start;
 }
@@ -4418,7 +4419,7 @@ body.focus-mode #focus > h2 {
 .photo-zoom {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   max-width: 340px;
   margin-top: var(--space-3);
   color: var(--text-3);
@@ -4426,6 +4427,7 @@ body.focus-mode #focus > h2 {
 
 .photo-zoom input {
   flex: 1;
+  min-width: 0;
   accent-color: var(--brand);
 }
 
@@ -4471,7 +4473,7 @@ body.focus-mode #focus > h2 {
 /* ---------- Files page ---------- */
 .files-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-4);
   margin: var(--space-4) 0 var(--space-5);
 }
@@ -4586,6 +4588,8 @@ body.focus-mode #focus > h2 {
 }
 
 #files .files-thumb {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   align-content: center;
@@ -4603,6 +4607,8 @@ body.focus-mode #focus > h2 {
 }
 
 .files-thumb img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -4753,9 +4759,28 @@ body.focus-mode #focus > h2 {
 
 .files-row-title {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
   min-width: 0;
+}
+
+.files-row .files-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.files-row .files-meta .files-badge,
+.files-row .files-meta .files-owner {
+  flex: none;
+}
+
+.files-row-detail {
+  flex: 1;
+  min-width: 0;
+}
+
+.files-row-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .files-row-size {
@@ -4816,11 +4841,17 @@ body.focus-mode #focus > h2 {
     justify-self: end;
   }
   .photo-editor {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .photo-previews {
-    grid-auto-flow: column;
-    justify-content: start;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+  }
+  .photo-previews .section-note {
+    flex-basis: 100%;
+    margin: 0;
   }
 }
 
@@ -4861,4 +4892,115 @@ body.focus-mode #focus > h2 {
   .files-stats .stat-card strong {
     font-size: 1.25rem;
   }
+}
+
+/* ---------- image system polish ---------- */
+@media (max-width: 1100px) {
+  .files-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* the drop hint only makes sense with a mouse */
+@media (hover: none), (pointer: coarse) {
+  .photo-drop-hint {
+    display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .profile-photo-row .avatar-xl {
+    outline: 2px dashed var(--border-strong);
+    outline-offset: 4px;
+  }
+}
+
+/* bottom bar: max 5 items, the extra one moves into the user menu */
+.user-menu-item.nav-phone-only {
+  display: none;
+}
+@media (max-width: 760px) {
+  .primary-nav .nav-desktop-only {
+    display: none;
+  }
+  .user-menu-item.nav-phone-only {
+    display: flex;
+  }
+}
+
+@media (max-width: 560px) {
+  /* 44px touch targets */
+  #files .files-actions .btn {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #files .files-chip {
+    min-height: 44px;
+    flex: none;
+  }
+  /* show results sooner: totals are in the subtitle, chips scroll in one row */
+  .files-stats {
+    display: none;
+  }
+  /* search + layout toggle on one row, class + sort on the next */
+  .files-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    margin-top: var(--space-4);
+  }
+  .files-filters .files-search {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+  .files-view {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .files-filters > div:nth-child(3) {
+    grid-column: 2 / 4;
+  }
+  .files-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: calc(var(--space-4) * -1);
+    padding: 2px var(--space-4);
+    scrollbar-width: none;
+  }
+  .files-chips::-webkit-scrollbar {
+    display: none;
+  }
+  /* long file names get two lines instead of "Power_Su…" */
+  .files-row .files-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #photo-dialog .photo-icon-btn {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* keep Save in reach while the crop window scrolls */
+  #photo-dialog .files-dialog-actions {
+    position: sticky;
+    bottom: calc(var(--space-5) * -1);
+    margin: var(--space-4) calc(var(--space-5) * -1) calc(var(--space-5) * -1);
+    padding: var(--space-3) var(--space-5);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+}
+
+.files-row .files-owner + .files-row-detail::before {
+  content: "· ";
+}
+
+#files-delete-graded {
+  margin: 0 0 var(--space-3);
+  color: var(--warning);
 }

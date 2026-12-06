@@ -276,6 +276,9 @@
   card.addEventListener("drop", (e) => openFile(e.dataTransfer && e.dataTransfer.files[0]));
 
   zoomInput.addEventListener("input", () => setZoom(Number(zoomInput.value) / 100));
+  document.querySelectorAll("[data-photo-zoom]").forEach((b) =>
+    b.addEventListener("click", () => setZoom(st.zoom + Number(b.dataset.photoZoom))),
+  );
   document.querySelectorAll("[data-photo-move]").forEach((b) =>
     b.addEventListener("click", () => {
       const [dx, dy] = b.dataset.photoMove.split(",").map(Number);
