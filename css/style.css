@@ -1562,13 +1562,8 @@ td .btn {
   text-align: center;
 }
 
-#task-details {
-  margin-top: var(--space-4);
-}
-
-#task-details > p {
-  color: var(--text-3);
-  font-size: 0.875rem;
+.task-details-dialog .class-task-note {
+  margin-top: 0;
 }
 
 #task-details dl {

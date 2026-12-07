@@ -1356,14 +1356,15 @@ function asset(string $path): string
           No tasks match the current search or filters.
         </p>
 
-        <aside
-          id="task-details"
-          class="content-card"
-          aria-labelledby="task-details-title"
-        >
-          <h3 id="task-details-title">Task details</h3>
-          <p>Select a task to inspect its full record.</p>
-        </aside>
+        <dialog id="task-details-dialog" class="admin-dialog task-details-dialog" aria-labelledby="task-details-title">
+          <div class="dialog-body">
+            <div class="dialog-header">
+              <h3 id="task-details-title">Task details</h3>
+              <button type="button" id="close-task-details">Close</button>
+            </div>
+            <div id="task-details"></div>
+          </div>
+        </dialog>
 
         <dialog id="archives-dialog" aria-labelledby="archives-title">
           <div class="dialog-body">

@@ -1852,10 +1852,8 @@ function renderDetails() {
   if (!details) return;
 
   if (!state.selectedRecord) {
-    details.innerHTML = `
-      <h3 id="task-details-title">Task details</h3>
-      <p>Select a task to inspect its full record.</p>
-    `;
+    details.innerHTML = "";
+    closeTaskDetails();
     return;
   }
 
@@ -1955,7 +1953,6 @@ function renderDetails() {
     : "";
 
   details.innerHTML = `
-    <h3 id="task-details-title">Task details</h3>
     ${classNote}
     <dl>
       <dt>ID</dt>
@@ -1997,6 +1994,44 @@ function renderDetails() {
     ${transitionMarkup}
     ${editMarkup}
   `;
+  keepDetailsFocus();
+}
+
+// task details live in a modal dialog
+// a function, not a const: render() can run before this line is reached
+function getTaskDetailsDialog() {
+  return document.querySelector("#task-details-dialog");
+}
+
+function openTaskDetails() {
+  const taskDetailsDialog = getTaskDetailsDialog();
+  if (!taskDetailsDialog || taskDetailsDialog.open) return;
+  if (typeof taskDetailsDialog.showModal === "function") taskDetailsDialog.showModal();
+  else taskDetailsDialog.setAttribute("open", "");
+  keepDetailsFocus();
+}
+
+function closeTaskDetails() {
+  const taskDetailsDialog = getTaskDetailsDialog();
+  if (!taskDetailsDialog?.open) return;
+  if (typeof taskDetailsDialog.close === "function") taskDetailsDialog.close();
+  else taskDetailsDialog.removeAttribute("open");
+}
+
+// re-rendering destroys the focused button, so put focus somewhere useful inside the dialog
+function keepDetailsFocus() {
+  const taskDetailsDialog = getTaskDetailsDialog();
+  if (!taskDetailsDialog?.open) return;
+  const active = document.activeElement;
+  // the edit form just opened: start on its first field
+  const form = taskDetailsDialog.querySelector("#task-edit-form");
+  if (form) {
+    if (!form.contains(active)) form.querySelector("input, select")?.focus();
+    return;
+  }
+  // otherwise only step in when the focused button was replaced by the re-render
+  if (active && active !== document.body && taskDetailsDialog.contains(active) && active.isConnected) return;
+  taskDetailsDialog.querySelector("#close-task-details")?.focus();
 }
 
 function renderPagination(totalRecords) {
@@ -2788,6 +2823,7 @@ if (taskList) {
         state.selectedRecord = id;
         state.editingRecord = null;
         renderDetails();
+        openTaskDetails();
       }
 
       if (action === "edit") {
@@ -2809,6 +2845,7 @@ if (taskList) {
         state.selectedRecord = id;
         state.editingRecord = id;
         renderDetails();
+        openTaskDetails();
       }
 
       if (action === "cancel-edit") {
@@ -2902,6 +2939,36 @@ if (taskDetails) {
     state.editingRecord = task.id;
     renderDetails();
   });
+}
+
+const taskDetailsDialog = getTaskDetailsDialog();
+if (taskDetailsDialog) {
+  document
+    .querySelector("#close-task-details")
+    ?.addEventListener("click", closeTaskDetails);
+
+  // backdrop clicks hit the <dialog> itself, not what's inside
+  taskDetailsDialog.addEventListener("click", (event) => {
+    if (event.target === taskDetailsDialog) closeTaskDetails();
+    // Open in Classroom leaves the Tasks page, so don't leave the dialog over it
+    if (event.target.closest('[data-action="open-class"]')) closeTaskDetails();
+  });
+
+  // Close, backdrop and Esc all end here
+  taskDetailsDialog.addEventListener("close", () => {
+    const id = state.selectedRecord;
+    state.selectedRecord = null;
+    state.editingRecord = null;
+    // the View button may have been re-rendered, so focus its row's button by id
+    const active = document.activeElement;
+    if (id && (!active || active === document.body)) {
+      document
+        .querySelector(`#task-table-body tr[data-id="${CSS.escape(id)}"] [data-action="view"]`)
+        ?.focus();
+    }
+  });
+
+  document.addEventListener("section:shown", closeTaskDetails);
 }
 
 // unit 4 - task form validation
