@@ -5628,10 +5628,61 @@ body.focus-mode #focus > h2 {
   }
 }
 
-/* "Ask StudyHub" AI assistant card (feature/ai-assistant branch) */
-.assistant-card {
-  display: grid;
-  gap: var(--space-3);
+/* "Ask StudyHub" AI assistant: floating button + chat panel (feature/ai-assistant branch).
+   bottom right is free: toasts are top right, #app-message is bottom center */
+.assistant-fab {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 40;
+  width: 56px !important;
+  min-width: 56px !important;
+  height: 56px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: var(--brand) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.assistant-fab .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.assistant-fab:hover {
+  filter: brightness(1.08);
+}
+
+.assistant-fab:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 3px;
+}
+
+/* room under the last thing on the page so the button never covers it */
+body:has(#assistant) #app {
+  padding-bottom: 104px;
+}
+
+.assistant-panel {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 75;
+  width: min(400px, calc(100vw - 2 * var(--space-5)));
+  height: min(580px, calc(100dvh - var(--header-h) - 2 * var(--space-5)));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.assistant-panel[hidden] {
+  display: none;
 }
 
 .assistant-head {
@@ -5639,32 +5690,50 @@ body.focus-mode #focus > h2 {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--border);
 }
 
-.assistant-head .card-title {
-  margin-bottom: 2px;
+.assistant-head h2 {
+  font-size: 1.0625rem;
 }
 
 .assistant-left {
-  margin: 0;
+  margin: 2px 0 0;
   color: var(--text-3);
   font-size: 0.8125rem;
-  white-space: nowrap;
+}
+
+.assistant-close {
+  width: 40px;
+  min-width: 40px;
+  padding: 0 !important;
+}
+
+.assistant-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.assistant-intro {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
 }
 
 .assistant-log {
   display: grid;
+  align-content: start;
   gap: var(--space-2);
-  max-height: 360px;
-  overflow-y: auto;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
 }
 
 .assistant-msg {
-  max-width: 85%;
+  max-width: 88%;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--r-md);
   font-size: 0.9375rem;
@@ -5686,7 +5755,7 @@ body.focus-mode #focus > h2 {
 .assistant-msg.is-assistant {
   justify-self: start;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text);
 }
 
@@ -5715,6 +5784,8 @@ body.focus-mode #focus > h2 {
 .assistant-form {
   display: flex;
   gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--border);
 }
 
 .assistant-form input {
@@ -5723,12 +5794,30 @@ body.focus-mode #focus > h2 {
 }
 
 @media (max-width: 760px) {
-  .assistant-head {
-    flex-direction: column;
-    gap: 0;
+  /* sit above the bottom tab bar */
+  .assistant-fab {
+    right: var(--space-4);
+    bottom: calc(100px + env(safe-area-inset-bottom));
   }
 
-  .assistant-msg {
-    max-width: 92%;
+  body:has(#assistant) #app {
+    padding-bottom: 180px;
+  }
+
+  /* full-screen sheet */
+  .assistant-panel {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .assistant-form {
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  }
+
+  body.assistant-sheet-open {
+    overflow: hidden;
   }
 }

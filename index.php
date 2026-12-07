@@ -1044,32 +1044,6 @@ function asset(string $path): string
           <strong id="summary-study-time">0.0 hours</strong>
         </section>
 
-        <!-- AI study assistant (js/assistant.js -> api/assistant.php). only on the feature/ai-assistant branch -->
-        <section id="assistant" class="card dashboard-wide assistant-card" aria-labelledby="assistant-title">
-          <div class="assistant-head">
-            <div>
-              <h3 id="assistant-title" class="card-title">Ask StudyHub</h3>
-              <p class="card-sub">Questions about your own tasks, class schedule and notes.</p>
-            </div>
-            <p class="assistant-left" id="assistant-left" aria-live="polite"></p>
-          </div>
-          <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-label="Conversation" hidden></div>
-          <div class="assistant-suggestions" id="assistant-suggestions">
-            <button type="button" data-ask="What's due this week?">What's due this week?</button>
-            <button type="button" data-ask="What should I work on first today?">What should I work on first?</button>
-            <button type="button" data-ask="Make me a study plan for tomorrow around my classes.">Plan tomorrow</button>
-          </div>
-          <form id="assistant-form" class="assistant-form">
-            <label for="assistant-input" class="sr-only">Ask a question</label>
-            <input id="assistant-input" maxlength="500" autocomplete="off" placeholder="e.g. Am I free Thursday afternoon?" />
-            <button type="submit" class="btn btn-primary">Ask</button>
-          </form>
-          <p id="assistant-off" class="section-note" hidden>
-            The assistant isn't set up on this computer. Copy <code>includes/ai_config.example.php</code> to
-            <code>includes/ai_config.php</code> and add an API key.
-          </p>
-        </section>
-
         <!-- unit 9: live metrics (renderMetrics) -->
         <section
           id="system-metrics"
@@ -2148,6 +2122,43 @@ function asset(string $path): string
 
     <!-- toasts -->
     <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- AI study assistant: floating button + chat panel on every student page
+         (js/assistant.js -> api/assistant.php). only on the feature/ai-assistant branch -->
+    <div id="assistant" class="assistant-dock" data-view="student">
+      <button type="button" id="assistant-fab" class="assistant-fab" aria-label="Ask SHUA" aria-expanded="false" aria-controls="assistant-panel">
+        <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>
+      </button>
+      <section id="assistant-panel" class="assistant-panel" role="dialog" aria-labelledby="assistant-title" hidden>
+        <header class="assistant-head">
+          <div>
+            <h2 id="assistant-title">SHUA</h2>
+            <p class="assistant-left" id="assistant-left" aria-live="polite">StudyHub Assistant</p>
+          </div>
+          <button type="button" class="btn assistant-close" id="assistant-close" aria-label="Close assistant">
+            <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
+          </button>
+        </header>
+        <div class="assistant-body">
+          <p class="assistant-intro" id="assistant-intro">Hi, I'm SHUA. Ask me about your tasks, class schedule and notes.</p>
+          <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-label="Conversation" hidden></div>
+          <div class="assistant-suggestions" id="assistant-suggestions">
+            <button type="button" data-ask="What's due this week?">What's due this week?</button>
+            <button type="button" data-ask="What should I work on first today?">What should I work on first?</button>
+            <button type="button" data-ask="Make me a study plan for tomorrow around my classes.">Plan tomorrow</button>
+          </div>
+          <p id="assistant-off" class="section-note" hidden>
+            The assistant isn't set up on this computer. Copy <code>includes/ai_config.example.php</code> to
+            <code>includes/ai_config.php</code> and add an API key.
+          </p>
+        </div>
+        <form id="assistant-form" class="assistant-form">
+          <label for="assistant-input" class="sr-only">Ask a question</label>
+          <input id="assistant-input" maxlength="500" autocomplete="off" placeholder="e.g. Am I free Thursday afternoon?" />
+          <button type="submit" class="btn btn-primary">Ask</button>
+        </form>
+      </section>
+    </div>
 
     <script>
       /* stuff from the db for app.js */
