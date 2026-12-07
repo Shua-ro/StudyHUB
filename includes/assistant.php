@@ -1,0 +1,199 @@
+<?php
+// AI study assistant: answers questions about the signed-in student's own tasks, timetable and notes.
+// only this user's data is ever sent, as a short summary (keeps token use low on a free tier).
+// settings + key: includes/ai_config.php (not in git, see ai_config.example.php)
+
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/schedules.php';
+require_once __DIR__ . '/notes.php';
+
+const ASSISTANT_MAX_QUESTION = 500;   // characters
+const ASSISTANT_HISTORY      = 6;     // earlier messages sent back for context (3 back-and-forths)
+
+// settings, or null when the assistant isn't set up on this machine
+function assistant_config(): ?array
+{
+    $file = __DIR__ . '/ai_config.php';
+    if (!is_file($file)) {
+        return null;
+    }
+    $config = require $file;
+    if (!is_array($config) || trim((string) ($config['api_key'] ?? '')) === '') {
+        return null;
+    }
+    return $config + [
+        'base_url' => 'https://integrate.api.nvidia.com/v1', 'model' => 'google/gemma-3-12b-it',
+        'max_tokens' => 400, 'timeout' => 20, 'daily_limit' => 40,
+    ];
+}
+
+// questions asked in the last 24 hours (stored in login_attempts like the other throttles)
+function assistant_used_today($conn, int $userId): int
+{
+    $key = "assistant:$userId";
+    $stmt = mysqli_prepare($conn,
+        'SELECT COUNT(*) FROM login_attempts WHERE identifier = ? AND attempted_at > NOW() - INTERVAL 1 DAY');
+    mysqli_stmt_bind_param($stmt, 's', $key);
+    mysqli_stmt_execute($stmt);
+    return (int) mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0];
+}
+
+function assistant_count_question($conn, int $userId): void
+{
+    $key = "assistant:$userId";
+    $ip  = $_SERVER['REMOTE_ADDR'] ?? '';
+    $stmt = mysqli_prepare($conn, 'INSERT INTO login_attempts (identifier, ip) VALUES (?, ?)');
+    mysqli_stmt_bind_param($stmt, 'ss', $key, $ip);
+    mysqli_stmt_execute($stmt);
+}
+
+// the student's situation as compact text. open tasks only, plus anything finished this week
+function assistant_context($conn, array $user): string
+{
+    $id = (int) $user['id'];
+    // the database's clock, same as every other date in StudyHub (PHP's own timezone may be UTC)
+    $now = mysqli_fetch_row(mysqli_query($conn, "SELECT DATE_FORMAT(NOW(), '%W, %M %e, %Y (%H:%i)')"))[0];
+    $lines = ["Today is $now.", "Student: {$user['name']}."];
+
+    $stmt = mysqli_prepare($conn,
+        "SELECT title, subject, due_date, priority, status, estimated_minutes, classroom_assignment_id
+         FROM tasks
+         WHERE user_id = ? AND (status NOT IN ('Done','Archived') OR updated_at >= NOW() - INTERVAL 7 DAY)
+         ORDER BY status IN ('Done','Archived'), due_date IS NULL, due_date, FIELD(priority,'High','Medium','Low')
+         LIMIT 40");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    $tasks = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+
+    $lines[] = '';
+    $lines[] = 'TASKS (title | subject | due | priority | status | estimated minutes):';
+    if (!$tasks) {
+        $lines[] = '- none';
+    }
+    foreach ($tasks as $t) {
+        $due = $t['due_date'] ? date('D M j', strtotime($t['due_date'])) : 'no due date';
+        $from = $t['classroom_assignment_id'] ? ' (class task from a teacher)' : '';
+        $lines[] = "- {$t['title']} | {$t['subject']} | $due | {$t['priority']} | {$t['status']} | {$t['estimated_minutes']}$from";
+    }
+
+    $lines[] = '';
+    $lines[] = 'WEEKLY CLASS SCHEDULE:';
+    $schedule = get_schedules_for_user($conn, $id);
+    if (!$schedule) {
+        $lines[] = '- none';
+    }
+    foreach ($schedule as $s) {
+        $lines[] = "- {$s['day']} {$s['startTime']}-{$s['endTime']} {$s['className']}"
+            . ($s['courseCode'] ? " ({$s['courseCode']})" : '');
+    }
+
+    // titles + a short start of each note; whole notes would cost too many tokens
+    $notes = array_slice(get_notes_for_user($conn, $id), 0, 10);
+    if ($notes) {
+        $lines[] = '';
+        $lines[] = 'NOTES (newest first, shortened):';
+        foreach ($notes as $n) {
+            $body = trim(preg_replace('/\s+/', ' ', strip_tags((string) $n['body'])));
+            $lines[] = "- {$n['title']}: " . mb_substr($body, 0, 160) . (mb_strlen($body) > 160 ? '…' : '');
+        }
+    }
+    return implode("\n", $lines);
+}
+
+function assistant_system_prompt(string $context): string
+{
+    return "You are StudyHub's study assistant for one student. Help them plan their time and keep up with work.\n"
+        . "Use only the data below. If something isn't in it, say you don't see it in StudyHub. Never invent tasks, "
+        . "grades or dates. Keep answers short and practical: a few sentences or a short list. Plain text, no markdown "
+        . "tables. You can't change anything in StudyHub; if they want a change, tell them where to do it.\n\n"
+        . "--- STUDENT DATA ---\n$context";
+}
+
+// POST json, returns [body|false, http status, error]. uses cURL when PHP has it, otherwise PHP's own
+// https streams (XAMPP's Apache often fails to load the cURL extension even when php.ini enables it)
+function assistant_post(string $url, string $key, string $body, int $timeout): array
+{
+    $headers = ['Content-Type: application/json', 'Accept: application/json', "Authorization: Bearer $key"];
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT        => $timeout,
+            CURLOPT_HTTPHEADER     => $headers,
+            CURLOPT_POSTFIELDS     => $body,
+        ]);
+        $raw    = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error  = curl_error($ch);
+        curl_close($ch);
+        return [$raw, $status, $error];
+    }
+
+    $context = stream_context_create(['http' => [
+        'method'        => 'POST',
+        'header'        => implode("\r\n", $headers),
+        'content'       => $body,
+        'timeout'       => $timeout,
+        'ignore_errors' => true,   // still read the body on 4xx/5xx
+    ]]);
+    $raw = @file_get_contents($url, false, $context);
+    $status = 0;
+    // PHP 8.4+ prefers http_get_last_response_headers(); older versions fill $http_response_header
+    $responseHeaders = function_exists('http_get_last_response_headers')
+        ? (http_get_last_response_headers() ?? [])
+        : ($http_response_header ?? []);
+    foreach ($responseHeaders as $line) {
+        if (preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $m)) {
+            $status = (int) $m[1];   // last one wins (redirects)
+        }
+    }
+    return [$raw, $status, $raw === false ? (error_get_last()['message'] ?? 'request failed') : ''];
+}
+
+// one chat request. returns ['ok' => true, 'reply' => ...] or ['ok' => false, 'busy' => bool, 'message' => ...]
+function assistant_ask(array $config, string $system, array $history, string $question): array
+{
+    $messages = [['role' => 'system', 'content' => $system]];
+    foreach (array_slice($history, -ASSISTANT_HISTORY) as $turn) {
+        $role = ($turn['role'] ?? '') === 'assistant' ? 'assistant' : 'user';
+        $text = mb_substr(trim((string) ($turn['content'] ?? '')), 0, 1500);
+        if ($text !== '') {
+            $messages[] = ['role' => $role, 'content' => $text];
+        }
+    }
+    $messages[] = ['role' => 'user', 'content' => $question];
+
+    [$raw, $status, $error] = assistant_post(
+        rtrim($config['base_url'], '/') . '/chat/completions',
+        $config['api_key'],
+        json_encode([
+            'model'       => $config['model'],
+            'messages'    => $messages,
+            'max_tokens'  => (int) $config['max_tokens'],
+            'temperature' => 0.3,
+        ]),
+        (int) $config['timeout']
+    );
+
+    if ($raw === false) {
+        error_log("assistant: request failed: $error");
+        return ['ok' => false, 'busy' => true, 'message' => 'The assistant took too long to answer. Try again in a moment.'];
+    }
+    $data = json_decode($raw, true);
+    if ($status === 401 || $status === 403) {
+        error_log("assistant: key refused ($status)");
+        return ['ok' => false, 'busy' => false, 'message' => "The assistant's API key was refused. Check includes/ai_config.php."];
+    }
+    if ($status === 429 || $status >= 500) {
+        return ['ok' => false, 'busy' => true, 'message' => 'The assistant is busy right now. Try again in a minute.'];
+    }
+    $reply = trim((string) ($data['choices'][0]['message']['content'] ?? ''));
+    if ($status !== 200 || $reply === '') {
+        error_log("assistant: unexpected answer ($status): " . mb_substr((string) $raw, 0, 300));
+        return ['ok' => false, 'busy' => true, 'message' => "The assistant couldn't answer that. Try again."];
+    }
+    return ['ok' => true, 'reply' => $reply];
+}

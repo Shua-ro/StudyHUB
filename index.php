@@ -1044,6 +1044,32 @@ function asset(string $path): string
           <strong id="summary-study-time">0.0 hours</strong>
         </section>
 
+        <!-- AI study assistant (js/assistant.js -> api/assistant.php). only on the feature/ai-assistant branch -->
+        <section id="assistant" class="card dashboard-wide assistant-card" aria-labelledby="assistant-title">
+          <div class="assistant-head">
+            <div>
+              <h3 id="assistant-title" class="card-title">Ask StudyHub</h3>
+              <p class="card-sub">Questions about your own tasks, class schedule and notes.</p>
+            </div>
+            <p class="assistant-left" id="assistant-left" aria-live="polite"></p>
+          </div>
+          <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-label="Conversation" hidden></div>
+          <div class="assistant-suggestions" id="assistant-suggestions">
+            <button type="button" data-ask="What's due this week?">What's due this week?</button>
+            <button type="button" data-ask="What should I work on first today?">What should I work on first?</button>
+            <button type="button" data-ask="Make me a study plan for tomorrow around my classes.">Plan tomorrow</button>
+          </div>
+          <form id="assistant-form" class="assistant-form">
+            <label for="assistant-input" class="sr-only">Ask a question</label>
+            <input id="assistant-input" maxlength="500" autocomplete="off" placeholder="e.g. Am I free Thursday afternoon?" />
+            <button type="submit" class="btn btn-primary">Ask</button>
+          </form>
+          <p id="assistant-off" class="section-note" hidden>
+            The assistant isn't set up on this computer. Copy <code>includes/ai_config.example.php</code> to
+            <code>includes/ai_config.php</code> and add an API key.
+          </p>
+        </section>
+
         <!-- unit 9: live metrics (renderMetrics) -->
         <section
           id="system-metrics"
@@ -2163,5 +2189,6 @@ function asset(string $path): string
     <script src="<?= asset('js/files.js') ?>" defer></script>
     <script src="<?= asset('js/profile_photo.js') ?>" defer></script>
     <script src="<?= asset('js/notifications.js') ?>" defer></script>
+    <script src="<?= asset('js/assistant.js') ?>" defer></script>
   </body>
 </html>

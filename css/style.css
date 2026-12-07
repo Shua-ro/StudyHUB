@@ -5627,3 +5627,108 @@ body.focus-mode #focus > h2 {
     padding: 0;
   }
 }
+
+/* "Ask StudyHub" AI assistant card (feature/ai-assistant branch) */
+.assistant-card {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.assistant-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.assistant-head .card-title {
+  margin-bottom: 2px;
+}
+
+.assistant-left {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.assistant-log {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 360px;
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.assistant-msg {
+  max-width: 85%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-md);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.assistant-msg p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant-msg.is-user {
+  justify-self: end;
+  background: var(--brand-soft);
+  color: var(--text);
+}
+
+.assistant-msg.is-assistant {
+  justify-self: start;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.assistant-msg.is-pending {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.assistant-msg.is-error {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+}
+
+.assistant-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.assistant-suggestions button {
+  min-height: 36px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+}
+
+.assistant-form {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.assistant-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .assistant-head {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .assistant-msg {
+    max-width: 92%;
+  }
+}
