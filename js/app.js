@@ -4999,7 +4999,8 @@ if (document.querySelector("#logs")) {
   document.querySelector("#logs-tab-security").hidden = !isSuperAdmin;
   setLogTab("activity");
 
-  document.querySelector(".log-tabs")?.addEventListener("click", (event) => {
+  // scoped: the content dialog and classroom tabs reuse the .log-tabs look
+  document.querySelector("#logs .log-tabs")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-log-tab]");
     if (!button) return;
     setLogTab(button.dataset.logTab);
