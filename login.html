@@ -5,14 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>StudyHub – Log in</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="css/auth.css" />
+    <link rel="stylesheet" href="css/auth.css?v=2026-12-07" />
   </head>
   <body>
     <main class="auth-layout">
       <section class="auth-content">
         <a class="brand" href="login.html"><img class="brand-logo" src="assets/logo.svg" alt="" />StudyHub</a>
 
-        <div class="auth-form-wrap">
+        <!-- three views, picked by the URL hash (js/password-reset.js): log in, #forgot, #pickup -->
+        <div class="auth-form-wrap" data-auth-view="login">
           <div class="auth-heading">
             <h1>Welcome back</h1>
             <p>Log in to pick up where you left off.</p>
@@ -36,11 +37,83 @@
                 <button class="password-toggle" type="button" data-password-toggle="#password" aria-label="Show password">Show</button>
               </div>
             </label>
+            <a class="field-link" href="#forgot">Forgot password?</a>
 
             <button class="button button-primary" type="submit">Log in</button>
           </form>
 
           <p class="auth-footer">No account yet? <a href="signup.html">Sign up</a></p>
+        </div>
+
+        <!-- forgot password, step 1: ask -->
+        <div class="auth-form-wrap" data-auth-view="forgot" hidden>
+          <div class="auth-heading">
+            <h1 tabindex="-1">Forgot your password?</h1>
+            <p>Send a request. An administrator checks it's really you, then you choose a new password.</p>
+          </div>
+
+          <p id="forgot-message" class="auth-message" role="alert" hidden></p>
+
+          <form id="forgot-form" class="auth-form" novalidate>
+            <label class="field">Email
+              <input id="forgot-email" name="email" type="email" autocomplete="username" inputmode="email" maxlength="190" required />
+            </label>
+            <label class="field"><span>Message for the administrator <span class="field-optional">(optional)</span></span>
+              <input id="forgot-note" name="note" type="text" maxlength="300" placeholder="e.g. Juan Dela Cruz, BSCpE 3A" />
+            </label>
+            <button class="button button-primary" type="submit">Send request</button>
+          </form>
+
+          <div id="forgot-done" class="pickup-done" hidden>
+            <p class="auth-message is-info" role="status">Request sent. This is your pickup code:</p>
+            <div class="pickup-code">
+              <code id="forgot-code"></code>
+              <button type="button" class="button" id="forgot-copy">Copy</button>
+            </div>
+            <p class="pickup-hint">
+              Save it somewhere. When an administrator approves your request, enter it with your email to
+              choose a new password. This browser remembers it too. Lost it? Just ask again: you'll get a new code.
+            </p>
+            <a class="button button-primary" href="#pickup">I have a code</a>
+          </div>
+
+          <p class="auth-footer"><a href="#pickup">I already have a code</a> · <a href="#login">Back to log in</a></p>
+        </div>
+
+        <!-- forgot password, step 2: come back with the code -->
+        <div class="auth-form-wrap" data-auth-view="pickup" hidden>
+          <div class="auth-heading">
+            <h1 tabindex="-1">Choose a new password</h1>
+            <p>Enter your email and the pickup code from your request.</p>
+          </div>
+
+          <p id="pickup-message" class="auth-message" role="alert" hidden></p>
+
+          <form id="pickup-form" class="auth-form" novalidate>
+            <label class="field">Email
+              <input id="pickup-email" name="email" type="email" autocomplete="username" inputmode="email" maxlength="190" required />
+            </label>
+            <label class="field">Pickup code
+              <input id="pickup-code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                     maxlength="12" placeholder="XXXX-XXXX" required />
+            </label>
+            <button class="button button-primary" type="submit">Check my request</button>
+          </form>
+
+          <form id="pickup-password-form" class="auth-form" novalidate hidden>
+            <label class="field">New password
+              <div class="password-field">
+                <input id="pickup-password" name="password" type="password" autocomplete="new-password" minlength="8" required />
+                <button class="password-toggle" type="button" data-password-toggle="#pickup-password" aria-label="Show password">Show</button>
+              </div>
+            </label>
+            <label class="field">Confirm new password
+              <input id="pickup-confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required />
+            </label>
+            <button class="button button-primary" type="submit">Set new password</button>
+          </form>
+
+          <p class="auth-footer">Lost your code? <a href="#forgot">Ask again</a> · <a href="#login">Back to log in</a></p>
         </div>
 
         <p class="auth-footer">&copy; StudyHub</p>
@@ -111,7 +184,8 @@
       </aside>
     </main>
 
-    <script src="js/auth.js" defer></script>
-    <script src="js/auth-forms.js" defer></script>
+    <script src="js/auth.js?v=2026-12-07" defer></script>
+    <script src="js/auth-forms.js?v=2026-12-07" defer></script>
+    <script src="js/password-reset.js?v=2026-12-07b" defer></script>
   </body>
 </html>

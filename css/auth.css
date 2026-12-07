@@ -770,3 +770,80 @@ a {
     padding: 22px 18px;
   }
 }
+
+/* forgot password */
+.field-link {
+  align-self: flex-end;
+  margin-top: -6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.field-link:focus-visible,
+.pickup-done a:focus-visible,
+.pickup-code .button:focus-visible {
+  outline: 2px solid var(--auth-brand);
+  outline-offset: 2px;
+}
+
+.field-optional {
+  color: var(--auth-muted);
+  font-weight: 400;
+}
+
+.auth-heading h1:focus {
+  outline: none;
+}
+
+.pickup-done {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pickup-done .auth-message {
+  margin: 0;
+}
+
+.pickup-code {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 18px;
+  border: 1px dashed rgba(79, 214, 168, 0.55);
+  border-radius: 12px;
+  background: rgba(79, 214, 168, 0.06);
+}
+
+.pickup-code code {
+  flex: 1;
+  color: var(--auth-primary);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.pickup-code .button {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.pickup-hint {
+  margin: 0;
+  color: var(--auth-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+a.button {
+  text-decoration: none;
+}
+
+#pickup-code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

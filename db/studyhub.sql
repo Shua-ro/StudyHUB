@@ -307,6 +307,30 @@ CREATE TABLE IF NOT EXISTS notifications (
     REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- forgot password: asked on the login page, approved by an admin, finished with the pickup code.
+-- only the code's hash is kept. see includes/password_resets.php
+CREATE TABLE IF NOT EXISTS password_reset_requests (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id        BIGINT UNSIGNED NOT NULL,
+  code_hash      VARCHAR(255)    NOT NULL,
+  note           VARCHAR(300)    NULL,
+  status         ENUM('pending','approved','declined','used','replaced','expired') NOT NULL DEFAULT 'pending',
+  replaces_id    BIGINT UNSIGNED NULL,
+  ip             VARCHAR(45)     NULL,
+  decided_by     BIGINT UNSIGNED NULL,
+  decided_at     DATETIME        NULL,
+  decline_reason VARCHAR(255)    NULL,
+  expires_at     DATETIME        NULL,   -- pickup deadline once approved
+  created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_reset_user (user_id, status),
+  KEY idx_reset_status (status, created_at),
+  CONSTRAINT fk_reset_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_reset_decider FOREIGN KEY (decided_by)
+    REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 INSERT IGNORE INTO users (username, display_name, role, status, password_hash) VALUES
   ('superadmin@studyhub.local', 'Super Admin', 'super_admin', 'active', '$2y$12$iQNNZgUVyl3X2bTwJZU0BO3pTmfxQEmUTiBuawg9rdqZ3EVx0pb4.'),
   ('admin@studyhub.local',      'Admin',       'admin',       'active', '$2y$12$KqHHsXV1fd4n8/Ic7jkHo.Ah2pTCsJD4h6JBjFXhib6uSHlKb0zr.');

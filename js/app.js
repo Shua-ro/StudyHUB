@@ -4039,6 +4039,7 @@ async function loadUsers() {
   usersState.page = data.page;
 
   body.innerHTML = data.users.map(renderUserRow).join("");
+  refreshResetCount();
   document.querySelector("#users-empty").hidden = data.users.length > 0;
   setLabel("#users-count", `${data.total} account${data.total === 1 ? "" : "s"}`);
   document.querySelector("#users-create-btn").hidden = !data.viewer.canCreate;
@@ -4059,6 +4060,187 @@ async function loadUsers() {
          <span>Page ${data.page} of ${data.pages}</span>
          <button type="button" data-users-page="${data.page + 1}" ${data.page >= data.pages ? "disabled" : ""}>Next</button>`
       : "";
+}
+
+// forgot-password requests (api/password_reset.php makes them, admin.php answers them).
+// own tab on the Users page so 50 of them don't bury the account list
+const resetState = { search: "", page: 1, total: 0 };
+
+// the number on the tab, the nav item and the Accounts banner
+function showResetCount(total) {
+  resetState.total = total;
+  const label = total > 99 ? "99+" : String(total);
+  for (const id of ["#nav-reset-count", "#reset-tab-count"]) {
+    const el = document.querySelector(id);
+    if (!el) continue;
+    el.hidden = total === 0;
+    el.textContent = label;
+  }
+  setLabel("#nav-reset-count-text", total ? `, ${total} password request${total === 1 ? "" : "s"} waiting` : "");
+  const note = document.querySelector("#users-reset-note");
+  if (note) note.hidden = total === 0;
+  setLabel(
+    "#users-reset-text",
+    `${total} password reset request${total === 1 ? " is" : "s are"} waiting.`,
+  );
+}
+
+async function refreshResetCount() {
+  if (!document.querySelector("#nav-reset-count")) return;
+  const data = await postAdmin({ action: "reset_requests", countOnly: true }).catch(() => null);
+  if (data?.ok) showResetCount(data.total);
+}
+
+function setUsersTab(tab) {
+  const resets = tab === "resets";
+  document.querySelectorAll("[data-users-tab][role=tab]").forEach((button) => {
+    button.setAttribute("aria-selected", String(button.dataset.usersTab === tab));
+  });
+  document.querySelector("#users-panel-accounts").hidden = resets;
+  document.querySelector("#users-panel-resets").hidden = !resets;
+  if (resets) loadResetRequests();
+}
+
+async function loadResetRequests() {
+  const body = document.querySelector("#reset-requests-list");
+  if (!body) return;
+  const data = await postAdmin({ action: "reset_requests", search: resetState.search, page: resetState.page });
+  if (!data.ok) {
+    setFormMessage("#reset-requests-message", data.message, true);
+    return;
+  }
+  resetState.page = data.page;
+  setLabel("#reset-pickup-hours", String(data.pickupHours));
+  if (!resetState.search) showResetCount(data.total);
+
+  body.innerHTML = data.requests
+    .map(
+      (r) => `
+      <tr data-request-id="${r.id}">
+        <td class="reset-who">
+          <span class="person"><strong>${escapeHTML(r.user.name)}</strong><span class="user-email">${escapeHTML(r.user.email)}</span></span>
+          <span class="role-pill" data-role="${escapeHTML(r.user.role)}">${escapeHTML(r.user.roleLabel)}</span>
+        </td>
+        <td class="reset-when nowrap">
+          ${logTime(r.requestedAt)}
+          ${r.ip ? `<span class="reset-sub">from ${escapeHTML(r.ip)}</span>` : ""}
+          ${r.replaces ? `<span class="reset-sub reset-flag">Asked again</span>` : ""}
+        </td>
+        <td class="reset-note">${r.note ? escapeHTML(r.note) : `<span class="muted-cell">No message</span>`}</td>
+        <td class="reset-actions-cell">
+          <div class="task-actions reset-actions">
+            <button type="button" class="primary-action" data-reset-act="approve">Approve</button>
+            <button type="button" data-reset-act="decline">Decline</button>
+          </div>
+          <form class="reset-decline" hidden>
+            <label for="reset-reason-${r.id}">Reason (they see it when they check their code)</label>
+            <input id="reset-reason-${r.id}" maxlength="255" placeholder="e.g. Couldn't confirm it was you" />
+            <div class="task-actions">
+              <button type="button" class="btn-danger" data-reset-act="confirm">Decline request</button>
+              <button type="button" data-reset-act="cancel">Cancel</button>
+            </div>
+          </form>
+        </td>
+      </tr>`,
+    )
+    .join("");
+
+  setLabel(
+    "#reset-empty",
+    resetState.search ? "No password requests match this search." : "No password requests are waiting.",
+  );
+  document.querySelector("#reset-empty").hidden = data.requests.length > 0;
+  document.querySelector("#reset-pagination").innerHTML =
+    data.pages > 1
+      ? `<button type="button" data-reset-page="${data.page - 1}" ${data.page <= 1 ? "disabled" : ""}>Previous</button>
+         <span>Page ${data.page} of ${data.pages}</span>
+         <button type="button" data-reset-page="${data.page + 1}" ${data.page >= data.pages ? "disabled" : ""}>Next</button>`
+      : "";
+}
+
+document.querySelector("#users")?.addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-users-tab]");
+  if (tab) setUsersTab(tab.dataset.usersTab);
+});
+
+document.querySelector("#reset-pagination")?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-reset-page]");
+  if (!button) return;
+  resetState.page = Number(button.dataset.resetPage);
+  loadResetRequests();
+});
+
+const resetFilters = document.querySelector("#reset-filters");
+if (resetFilters) {
+  let resetSearchTimer = null;
+  resetFilters.addEventListener("submit", (event) => event.preventDefault());
+  resetFilters.addEventListener("input", () => {
+    clearTimeout(resetSearchTimer);
+    resetSearchTimer = setTimeout(() => {
+      resetState.search = document.querySelector("#reset-search").value.trim();
+      resetState.page = 1;
+      loadResetRequests();
+    }, 300);
+  });
+}
+
+document.querySelector("#reset-requests-list")?.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-reset-act]");
+  if (!button) return;
+  const row = button.closest("tr");
+  const form = row.querySelector(".reset-decline");
+  const act = button.dataset.resetAct;
+
+  if (act === "confirm") {
+    form.requestSubmit();
+    return;
+  }
+  if (act === "decline" || act === "cancel") {
+    form.hidden = act === "cancel";
+    row.querySelector(".reset-actions").hidden = act === "decline";
+    if (act === "decline") form.querySelector("input").focus();
+    else row.querySelector('[data-reset-act="decline"]').focus();
+    return;
+  }
+  button.disabled = true;
+  const data = await postAdmin({ action: "approve_reset", requestId: Number(row.dataset.requestId) });
+  setFormMessage("#reset-requests-message", data.message ?? "Something went wrong.", !data.ok);
+  await loadResetRequests();
+  refreshResetCount();
+});
+
+document.querySelector("#reset-requests-list")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const row = event.target.closest("tr");
+  const input = event.target.querySelector("input");
+  const button = event.target.querySelector('[data-reset-act="confirm"]');
+  button.disabled = true;
+  const data = await postAdmin({
+    action: "decline_reset",
+    requestId: Number(row.dataset.requestId),
+    reason: input.value,
+  });
+  button.disabled = false;
+  setFormMessage("#reset-requests-message", data.message ?? "Something went wrong.", !data.ok);
+  if (!data.ok && data.field === "reason") {
+    input.focus();
+    return;
+  }
+  await loadResetRequests();
+  refreshResetCount();
+});
+
+// the bell's "X forgot their password" opens the requests tab
+document.addEventListener("notification:open", (event) => {
+  if (event.detail?.type === "reset_requested") setUsersTab("resets");
+});
+
+// badge on the Users nav item, kept fresh like the bell (once a minute while the tab is visible)
+if (["admin", "super_admin"].includes(currentUser?.role)) {
+  refreshResetCount();
+  setInterval(() => {
+    if (!document.hidden) refreshResetCount();
+  }, 60000);
 }
 
 // refresh everything an account change could affect
@@ -4831,6 +5013,10 @@ const SECURITY_LABELS = {
   ANNOUNCEMENT_DELETED: "Announcement removed",
   SETTINGS_CHANGED: "Settings changed",
   BACKUP_DOWNLOADED: "Backup downloaded",
+  RESET_REQUESTED: "Asked for a password reset",
+  RESET_APPROVED: "Password reset approved",
+  RESET_DECLINED: "Password reset declined",
+  RESET_COMPLETED: "Password reset finished",
 };
 // sus events get a warning tint (still with the text label)
 const ALERT_EVENTS = new Set([

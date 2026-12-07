@@ -29,6 +29,7 @@
     account_approved: ["i-shield", "brand"],
     role_changed: ["i-user", "warning"],
     teacher_pending: ["i-hourglass", "warning"],
+    reset_requested: ["i-shield", "warning"],
   };
 
   const esc = (v) =>
@@ -192,6 +193,8 @@
     close(false);
     // open the page it's about, if this role has that page
     if (n?.link && typeof goToSection === "function" && goToSection(n.link)) {
+      // lets a page open the right tab (e.g. password requests on Users)
+      document.dispatchEvent(new CustomEvent("notification:open", { detail: n }));
       window.scrollTo({ top: 0 });
     } else {
       toggle.focus();

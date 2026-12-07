@@ -8,6 +8,7 @@ require __DIR__ . '/../includes/settings.php';
 require __DIR__ . '/../includes/avatars.php';
 require __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/audit.php';
+require __DIR__ . '/../includes/password_resets.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -120,6 +121,7 @@ function clean_email(mysqli $conn, $value, int $exceptId = 0): string
 }
 
 const LOG_PAGE_SIZE = 10;
+const RESET_PAGE_SIZE = 20;   // password reset requests on the Users page
 
 // "7" = last 7 days, anything else = all time
 function period_condition(array $input, string $column): string
@@ -567,6 +569,108 @@ try {
             log_security_event('SETTINGS_CHANGED', $me, null, implode(', ', $changes));
         }
         reply(['ok' => true, 'message' => $changes ? 'Settings saved.' : 'Nothing changed.']);
+    }
+
+    // forgot-password requests waiting for an answer, only the ones this admin may act on.
+    // count_only: just the number, for the badge on the Users nav item
+    if ($action === 'reset_requests') {
+        require_permission($user, 'users.list');
+        expire_reset_requests($conn);
+
+        // roles this admin may reset (rank rule from permissions.php), never themselves
+        $roles = array_values(array_filter(array_keys(ROLE_RANK),
+            fn ($r) => permission_denied($user, 'user.reset_password', ['id' => -1, 'role' => $r]) === null));
+        if (!$roles) {
+            reply(['ok' => true, 'requests' => [], 'total' => 0, 'page' => 1, 'pages' => 1, 'pickupHours' => RESET_PICKUP_HOURS]);
+        }
+        $where  = ["r.status = 'pending'", 'u.id <> ?', 'u.role IN (' . implode(',', array_fill(0, count($roles), '?')) . ')'];
+        $types  = 'i' . str_repeat('s', count($roles));
+        $params = array_merge([$me], $roles);
+        $search = trim((string) ($input['search'] ?? ''));
+        if ($search !== '') {
+            $where[] = '(u.display_name LIKE ? OR u.username LIKE ? OR r.note LIKE ?)';
+            $types .= 'sss';
+            array_push($params, ...array_fill(0, 3, like_term($search)));
+        }
+        $base = 'FROM password_reset_requests r JOIN users u ON u.id = r.user_id WHERE ' . implode(' AND ', $where);
+
+        $stmt = mysqli_prepare($conn, "SELECT COUNT(*) $base");
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+        mysqli_stmt_execute($stmt);
+        $total = (int) mysqli_fetch_row(mysqli_stmt_get_result($stmt))[0];
+        if (!empty($input['countOnly'])) {
+            reply(['ok' => true, 'total' => $total]);
+        }
+
+        $pages  = max(1, (int) ceil($total / RESET_PAGE_SIZE));
+        $page   = min($pages, max(1, (int) ($input['page'] ?? 1)));
+        $offset = ($page - 1) * RESET_PAGE_SIZE;
+        // oldest first, so nobody gets stuck at the bottom
+        $stmt = mysqli_prepare($conn,
+            "SELECT r.id, r.note, r.ip, r.created_at, r.replaces_id,
+                    u.id AS user_id, u.username, u.display_name, u.role
+             $base ORDER BY r.created_at, r.id LIMIT " . RESET_PAGE_SIZE . " OFFSET $offset");
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+        mysqli_stmt_execute($stmt);
+        $requests = array_map(fn ($row) => [
+            'id'          => (int) $row['id'],
+            'user'        => ['id' => (int) $row['user_id'], 'name' => $row['display_name'], 'email' => $row['username'],
+                              'role' => $row['role'], 'roleLabel' => role_label($row['role'])],
+            'note'        => $row['note'],
+            'ip'          => $row['ip'],
+            'requestedAt' => $row['created_at'],
+            'replaces'    => $row['replaces_id'] !== null,
+        ], mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC));
+
+        reply(['ok' => true, 'requests' => $requests, 'total' => $total, 'page' => $page, 'pages' => $pages,
+               'pickupHours' => RESET_PICKUP_HOURS]);
+    }
+
+    // approve / decline one. approving doesn't touch the password: it lets the code holder set one
+    if ($action === 'approve_reset' || $action === 'decline_reset') {
+        expire_reset_requests($conn);
+        $requestId = (int) ($input['requestId'] ?? 0);
+        $stmt = mysqli_prepare($conn, 'SELECT id, user_id, status FROM password_reset_requests WHERE id = ?');
+        mysqli_stmt_bind_param($stmt, 'i', $requestId);
+        mysqli_stmt_execute($stmt);
+        $request = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        if (!$request) {
+            reply(['ok' => false, 'message' => 'That request no longer exists.'], 404);
+        }
+        $target = load_target($conn, $request['user_id']);
+        require_permission($user, 'user.reset_password', $target);
+        if ($request['status'] !== 'pending') {
+            $why = [
+                'replaced' => 'They asked again, so this request was replaced by a newer one.',
+                'expired'  => 'This request expired.',
+            ][$request['status']] ?? 'Someone already answered this request.';
+            reply(['ok' => false, 'message' => $why], 409);
+        }
+
+        if ($action === 'approve_reset') {
+            $hours = (int) RESET_PICKUP_HOURS;
+            $stmt = mysqli_prepare($conn,
+                "UPDATE password_reset_requests
+                 SET status = 'approved', decided_by = ?, decided_at = NOW(), expires_at = NOW() + INTERVAL $hours HOUR
+                 WHERE id = ? AND status = 'pending'");
+            mysqli_stmt_bind_param($stmt, 'ii', $me, $requestId);
+            mysqli_stmt_execute($stmt);
+            log_security_event('RESET_APPROVED', $me, $target['id'], "Password reset request #$requestId approved");
+            $message = "Approved. {$target['display_name']} can now choose a new password with their pickup code "
+                     . "(within $hours hours).";
+        } else {
+            $reason = required_reason($input);
+            $stmt = mysqli_prepare($conn,
+                "UPDATE password_reset_requests
+                 SET status = 'declined', decided_by = ?, decided_at = NOW(), decline_reason = ?
+                 WHERE id = ? AND status = 'pending'");
+            mysqli_stmt_bind_param($stmt, 'isi', $me, $reason, $requestId);
+            mysqli_stmt_execute($stmt);
+            log_security_event('RESET_DECLINED', $me, $target['id'], "Password reset request #$requestId declined (reason: $reason)");
+            $message = "Declined. If {$target['display_name']} checks their code, they'll see your reason.";
+        }
+        resolve_notifications($conn, 'reset_requested', 'reset', "RESET-$requestId");
+        reply(['ok' => true, 'message' => $message]);
     }
 
     // everything below is about one account

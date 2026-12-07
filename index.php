@@ -232,7 +232,7 @@ function asset(string $path): string
     >
       <ul>
         <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
-        <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span></a></li>
+        <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span><b class="nav-count" id="nav-reset-count" aria-hidden="true" hidden></b><i class="sr-only" id="nav-reset-count-text"></i></a></li>
         <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
         <li data-view="admin"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="admin"><a href="#admin-settings"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>Settings</span></a></li>
@@ -364,9 +364,21 @@ function asset(string $path): string
           </button>
         </header>
 
+        <div class="log-tabs users-tabs" role="tablist" aria-label="Users page">
+          <button type="button" role="tab" id="users-tab-accounts" aria-controls="users-panel-accounts" aria-selected="true" data-users-tab="accounts">Accounts</button>
+          <button type="button" role="tab" id="users-tab-resets" aria-controls="users-panel-resets" aria-selected="false" data-users-tab="resets">
+            Password requests <span class="tab-count" id="reset-tab-count" hidden></span>
+          </button>
+        </div>
+
+        <div id="users-panel-accounts" role="tabpanel" aria-labelledby="users-tab-accounts">
         <div id="users-pending-note" class="notice-bar" hidden>
           <span id="users-pending-text"></span>
           <button type="button" class="btn" id="users-show-pending">Show them</button>
+        </div>
+        <div id="users-reset-note" class="notice-bar" hidden>
+          <span id="users-reset-text"></span>
+          <button type="button" class="btn" data-users-tab="resets">Review</button>
         </div>
 
         <form id="users-filters" class="users-filters" role="search" aria-label="Filter users">
@@ -415,6 +427,34 @@ function asset(string $path): string
         </div>
         <p id="users-empty" class="users-empty" hidden>No accounts match these filters.</p>
         <div id="users-pagination" class="users-pagination" aria-label="Pages"></div>
+        </div>
+
+        <!-- forgot-password requests from the login page (loadResetRequests) -->
+        <div id="users-panel-resets" role="tabpanel" aria-labelledby="users-tab-resets" hidden>
+          <p class="section-note reset-intro">
+            Check it's really them before approving, for example ask in class or message them. Approving lets
+            them choose a new password with their pickup code, within <span id="reset-pickup-hours">24</span> hours.
+            Oldest requests are first.
+          </p>
+          <form id="reset-filters" class="users-filters reset-filters" role="search" aria-label="Search password requests">
+            <div class="users-search">
+              <label for="reset-search">Search</label>
+              <input id="reset-search" name="search" type="search" placeholder="Name, email or message" autocomplete="off" />
+            </div>
+          </form>
+          <p id="reset-requests-message" class="form-message" role="status" aria-live="polite" hidden></p>
+          <div class="table-wrapper">
+            <table class="reset-table">
+              <caption class="sr-only">Password reset requests</caption>
+              <thead>
+                <tr><th>Who</th><th>Asked</th><th>Message</th><th><span class="sr-only">Actions</span></th></tr>
+              </thead>
+              <tbody id="reset-requests-list"></tbody>
+            </table>
+          </div>
+          <p id="reset-empty" class="users-empty" hidden>No password requests are waiting.</p>
+          <div id="reset-pagination" class="users-pagination" aria-label="Pages"></div>
+        </div>
 
         <!-- manage account dialog (openUserDialog) -->
         <dialog id="user-dialog" class="admin-dialog" aria-labelledby="user-dialog-title">

@@ -14,6 +14,8 @@
 //   role_changed      the user                  an admin changed their role
 //   teacher_pending   moderators                a new teacher signed up and is waiting
 //                     (whoever the permission matrix allows to do user.approve on a teacher)
+//   reset_requested   moderators                someone forgot their password and asked for a reset
+//                     (whoever may do user.reset_password on that account, see api/password_reset.php)
 //
 // one unread notification per (user, type, thing): a second event about the same thing
 // updates it instead of stacking duplicates (e.g. a student resubmitting three times)

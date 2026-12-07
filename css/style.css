@@ -2465,6 +2465,177 @@ tfoot td {
   margin-bottom: var(--space-4);
 }
 
+/* forgot-password requests: own tab on the Users page */
+.users-tabs {
+  margin-bottom: var(--space-4);
+}
+
+.tab-count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.reset-intro {
+  margin: 0 0 var(--space-4);
+}
+
+.reset-filters {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 420px;
+}
+
+.reset-table td {
+  vertical-align: top;
+}
+
+.reset-who .person {
+  margin-bottom: 4px;
+}
+
+.reset-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.reset-flag {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.reset-note {
+  min-width: 180px;
+  max-width: 320px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.reset-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.reset-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.reset-decline {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 240px;
+  font-size: 0.8125rem;
+  white-space: normal;
+}
+
+.reset-decline input {
+  width: 100%;
+}
+
+/* count on the Users nav item */
+.primary-nav a {
+  position: relative;
+}
+
+.nav-count {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--warning);
+  color: var(--surface);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1024px) {
+  /* icon-only sidebar and the phone bottom bar: a dot-style badge on the icon */
+  .nav-count {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 4px);
+    margin: 0;
+    border: 2px solid var(--surface);
+    line-height: 14px;
+  }
+}
+
+@media (max-width: 760px) {
+  /* one compact card per request */
+  .reset-table {
+    min-width: 0;
+  }
+
+  .reset-table thead {
+    display: none;
+  }
+
+  .reset-table,
+  .reset-table tbody {
+    display: block;
+  }
+
+  .reset-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .reset-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .reset-table tbody td {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .reset-table .reset-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+
+  .reset-table .reset-when {
+    text-align: right;
+    font-size: 0.8125rem;
+    color: var(--text-3);
+  }
+
+  .reset-table .reset-note,
+  .reset-table .reset-actions-cell {
+    grid-column: 1 / -1;
+    max-width: none;
+    width: auto;
+  }
+
+  .reset-actions {
+    justify-content: flex-start;
+  }
+
+  .reset-decline {
+    min-width: 0;
+  }
+}
+
 .filter-chip-row {
   display: flex;
   align-items: center;
