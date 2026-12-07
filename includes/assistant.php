@@ -22,8 +22,11 @@ function assistant_config(): ?array
         return null;
     }
     return $config + [
-        'base_url' => 'https://integrate.api.nvidia.com/v1', 'model' => 'google/gemma-3-12b-it',
+        'base_url' => 'https://integrate.api.nvidia.com/v1', 'model' => 'nvidia/nemotron-3.5-lightning-30b-a3b',
         'max_tokens' => 400, 'timeout' => 20, 'daily_limit' => 40,
+        // extra fields for the request. Nemotron 3.5 is a "thinking" model: left on, it spends the whole
+        // max_tokens reasoning and returns no answer. other models just ignore this
+        'request_extra' => ['chat_template_kwargs' => ['enable_thinking' => false]],
     ];
 }
 
@@ -104,8 +107,8 @@ function assistant_system_prompt(string $context): string
 {
     return "You are StudyHub's study assistant for one student. Help them plan their time and keep up with work.\n"
         . "Use only the data below. If something isn't in it, say you don't see it in StudyHub. Never invent tasks, "
-        . "grades or dates. Keep answers short and practical: a few sentences or a short list. Plain text, no markdown "
-        . "tables. You can't change anything in StudyHub; if they want a change, tell them where to do it.\n\n"
+        . "grades or dates. Keep answers short and practical: a few sentences or a short list. Plain text only: "
+        . "no markdown symbols like ** or #, and use \"- \" for list items. You can't change anything in StudyHub; if they want a change, tell them where to do it.\n\n"
         . "--- STUDENT DATA ---\n$context";
 }
 
@@ -174,7 +177,7 @@ function assistant_ask(array $config, string $system, array $history, string $qu
             'messages'    => $messages,
             'max_tokens'  => (int) $config['max_tokens'],
             'temperature' => 0.3,
-        ]),
+        ] + (array) $config['request_extra']),
         (int) $config['timeout']
     );
 
@@ -187,10 +190,20 @@ function assistant_ask(array $config, string $system, array $history, string $qu
         error_log("assistant: key refused ($status)");
         return ['ok' => false, 'busy' => false, 'message' => "The assistant's API key was refused. Check includes/ai_config.php."];
     }
+    if ($status === 404) {
+        error_log("assistant: model not available ({$config['model']})");
+        return ['ok' => false, 'busy' => false,
+                'message' => "The model in includes/ai_config.php isn't available for this API key. Pick another one."];
+    }
     if ($status === 429 || $status >= 500) {
         return ['ok' => false, 'busy' => true, 'message' => 'The assistant is busy right now. Try again in a minute.'];
     }
     $reply = trim((string) ($data['choices'][0]['message']['content'] ?? ''));
+    if ($status === 200 && $reply === '' && !empty($data['choices'][0]['message']['reasoning_content'])) {
+        error_log("assistant: model only 'thought', no answer ({$config['model']})");
+        return ['ok' => false, 'busy' => false,
+                'message' => 'The model used its whole answer length thinking. Turn thinking off or raise max_tokens in includes/ai_config.php.'];
+    }
     if ($status !== 200 || $reply === '') {
         error_log("assistant: unexpected answer ($status): " . mb_substr((string) $raw, 0, 300));
         return ['ok' => false, 'busy' => true, 'message' => "The assistant couldn't answer that. Try again."];

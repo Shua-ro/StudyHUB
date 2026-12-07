@@ -25,7 +25,8 @@
     who.className = "sr-only";
     who.textContent = role === "user" ? "You: " : "StudyHub: ";
     const body = document.createElement("p");
-    body.textContent = text;
+    // models sometimes add markdown anyway: drop **bold** / ## heading marks, they show up as raw symbols
+    body.textContent = role === "assistant" ? text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "") : text;
     item.append(who, body);
     log.append(item);
     log.hidden = false;
