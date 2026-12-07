@@ -150,7 +150,8 @@ function asset(string $path): string
         aria-pressed="false"
         data-view="student"
       >
-        Focus mode
+        <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
+        <span class="btn-label">Focus mode</span>
       </button>
 
       <div class="notif" id="notif" data-view="student teacher admin">
@@ -187,6 +188,14 @@ function asset(string $path): string
           <a href="#files" class="user-menu-item nav-phone-only" data-go="files" data-view="student teacher">
             <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>
             Files
+          </a>
+          <a href="#teacher-feedback" class="user-menu-item nav-phone-only" data-go="teacher-feedback" data-view="teacher">
+            <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>
+            Feedback &amp; Grades
+          </a>
+          <a href="#teacher-analytics" class="user-menu-item nav-phone-only" data-go="teacher-analytics" data-view="teacher">
+            <svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg>
+            Class Analytics
           </a>
           <a href="#system-checks" class="user-menu-item nav-phone-only" data-go="system-checks" data-view="admin">
             <svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg>
@@ -234,8 +243,8 @@ function asset(string $path): string
         </li>
         <li data-view="teacher"><a href="#teacher-students"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Students</span></a></li>
         <li data-view="teacher"><a href="#teacher-submissions"><svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg><span>Submissions</span></a></li>
-        <li data-view="teacher"><a href="#teacher-feedback"><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg><span>Feedback &amp; Grades</span></a></li>
-        <li data-view="teacher"><a href="#teacher-analytics"><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg><span>Class Analytics</span></a></li>
+        <li data-view="teacher" class="nav-desktop-only"><a href="#teacher-feedback"><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg><span>Feedback &amp; Grades</span></a></li>
+        <li data-view="teacher" class="nav-desktop-only"><a href="#teacher-analytics"><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg><span>Class Analytics</span></a></li>
         <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
         <li data-view="teacher" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>Tasks</span></a></li>
@@ -321,7 +330,7 @@ function asset(string $path): string
           <article class="stat-card"><h3>New accounts (7 days)</h3><strong id="report-new7">—</strong><small class="stat-sub" id="report-new30"></small></article>
           <article class="stat-card"><h3>Tasks created (7 days)</h3><strong id="report-tasks7">—</strong></article>
           <article class="stat-card"><h3>Task completion</h3><strong id="report-completion">—</strong><small class="stat-sub" id="report-tasks-total"></small></article>
-          <article class="stat-card"><h3>Classes</h3><strong id="report-classes">—</strong></article>
+          <article class="stat-card"><h3>Classrooms</h3><strong id="report-classes">—</strong><small class="stat-sub" id="report-schedules"></small></article>
           <article class="stat-card"><h3>Notes</h3><strong id="report-notes">—</strong></article>
         </div>
 
@@ -390,7 +399,7 @@ function asset(string $path): string
         <p id="users-message" class="form-message" role="status" aria-live="polite" hidden></p>
 
         <div class="table-wrapper">
-          <table class="users-table">
+          <table class="stack-sm users-table">
             <caption class="sr-only">Accounts</caption>
             <thead>
               <tr>
@@ -525,7 +534,7 @@ function asset(string $path): string
         <p id="logs-message" class="form-message is-error" role="alert" hidden></p>
 
         <div class="table-wrapper">
-          <table class="logs-table">
+          <table class="stack-sm logs-table">
             <caption class="sr-only" id="logs-caption">Log entries</caption>
             <thead id="logs-head"></thead>
             <tbody id="logs-body"></tbody>
@@ -758,7 +767,7 @@ function asset(string $path): string
         <p class="section-note">Students who have joined your classrooms.</p>
         <div class="content-card">
           <div class="table-wrapper">
-            <table>
+            <table class="stack-sm">
               <thead>
                 <tr>
                   <th>Student</th>
@@ -775,7 +784,7 @@ function asset(string $path): string
         <h2>Submission Review</h2>
         <div class="content-card">
           <div class="table-wrapper">
-            <table>
+            <table class="stack-sm">
               <thead>
                 <tr>
                   <th>Student</th>
@@ -795,10 +804,11 @@ function asset(string $path): string
         <h2>Feedback &amp; Grades</h2>
         <div class="content-card">
           <p class="section-note">
-            Use Review submission to provide a score and feedback.
+            Scores and feedback you've given. To grade work or change a grade, open
+            <a href="#teacher-submissions" data-go="teacher-submissions">Submissions</a>.
           </p>
           <div class="table-wrapper">
-            <table>
+            <table class="stack-sm">
               <thead>
                 <tr>
                   <th>Student</th>
@@ -1257,10 +1267,14 @@ function asset(string $path): string
         <h2 id="tasks-title">Tasks</h2>
         <p id="workflow-message" role="status" aria-live="polite" hidden></p>
 
-        <section class="content-card" aria-labelledby="task-controls-title">
-          <h3 id="task-controls-title">Task controls</h3>
+        <!-- a <details> so phones can fold the filters away; desktop keeps it open (app.js) -->
+        <details id="task-controls-panel" class="content-card task-controls-panel" open>
+          <summary>
+            <h3 id="task-controls-title">Task controls</h3>
+            <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron-down" /></svg>
+          </summary>
 
-          <form id="task-controls">
+          <form id="task-controls" aria-labelledby="task-controls-title">
             <div>
               <label for="status-filter">Status</label>
               <select id="status-filter">
@@ -1310,7 +1324,7 @@ function asset(string $path): string
               </select>
             </div>
           </form>
-        </section>
+        </details>
 
         <section id="task-list" aria-labelledby="task-list-title">
           <div class="list-header">
@@ -1330,7 +1344,7 @@ function asset(string $path): string
           </div>
 
           <div class="table-wrapper">
-            <table>
+            <table class="stack-sm">
               <caption>
                 StudyHub task records
               </caption>
@@ -1978,12 +1992,12 @@ function asset(string $path): string
           aria-labelledby="system-data-title"
         >
           <h3 id="system-data-title">
-            Unit 8: Persistence, Backup, & Audit Trail
+            Backup &amp; activity
           </h3>
           <p class="section-note">
             Your tasks, classes and notes are saved to your account. Export a
             JSON backup, import one to replace your current data, or reset to
-            start fresh. Every change is recorded in the audit trail below.
+            start fresh. Every change you make is listed below.
           </p>
 
           <div
@@ -2042,18 +2056,18 @@ function asset(string $path): string
           </div>
 
           <div class="audit-trail-container">
-            <h4>System Audit Trail</h4>
+            <h4>Activity history</h4>
             <div class="table-wrapper">
-              <table>
+              <table class="stack-sm">
                 <caption>
-                  Recent system actions (Unit 8)
+                  Your recent activity
                 </caption>
                 <thead>
                   <tr>
-                    <th>Timestamp</th>
-                    <th>Actor</th>
+                    <th>When</th>
+                    <th>Who</th>
                     <th>Action</th>
-                    <th>Target</th>
+                    <th>Item</th>
                     <th>Details</th>
                   </tr>
                 </thead>

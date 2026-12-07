@@ -1357,6 +1357,133 @@ section + .content-card {
   background: var(--surface);
 }
 
+/* Task controls: a <details> that only folds on phones */
+.task-controls-panel > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  list-style: none;
+  cursor: default;
+  pointer-events: none;
+}
+
+.task-controls-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.task-controls-panel > summary h3 {
+  margin: 0;
+}
+
+.task-controls-panel > summary .chevron {
+  display: none;
+}
+
+.task-controls-panel[open] > summary {
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 760px) {
+  .task-controls-panel > summary {
+    min-height: 44px;
+    margin: calc(var(--space-2) * -1) 0;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .task-controls-panel > summary .chevron {
+    display: block;
+    transition: transform var(--t-fast) var(--ease);
+  }
+
+  .task-controls-panel[open] > summary .chevron {
+    transform: rotate(180deg);
+  }
+
+  .task-controls-panel[open] > summary {
+    margin-bottom: var(--space-3);
+  }
+}
+
+/* phones: tables marked .stack-sm show each row as a card, so actions don't end up
+   off-screen to the right. app.js labels each cell with its column heading */
+@media (max-width: 760px) {
+  table.stack-sm {
+    min-width: 0;
+  }
+
+  table.stack-sm thead {
+    display: none;
+  }
+
+  table.stack-sm caption {
+    display: block;
+    border-bottom: 1px solid var(--border);
+  }
+
+  table.stack-sm,
+  table.stack-sm tbody,
+  table.stack-sm tr,
+  table.stack-sm td {
+    display: block;
+    width: auto;
+  }
+
+  table.stack-sm tbody tr {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  table.stack-sm tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  table.stack-sm tbody tr > td {
+    padding: 3px 0;
+    border-bottom: 0;
+    background: none;
+  }
+
+  /* label floats left, the value flows on the right. not flex: cells hold mixed content
+     (text, <br>, pills) and flex would put every piece in its own column */
+  table.stack-sm td[data-label] {
+    display: flow-root;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  table.stack-sm td[data-label]::before {
+    content: attr(data-label);
+    float: left;
+    margin-right: var(--space-4);
+    color: var(--text-3);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    text-align: left;
+  }
+
+  table.stack-sm td.nowrap {
+    white-space: normal;
+  }
+
+  table.stack-sm td.stack-title {
+    padding-bottom: var(--space-2);
+    font-weight: 600;
+  }
+
+  table.stack-sm td.stack-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+  }
+
+  table.stack-sm td.stack-actions > * {
+    flex-wrap: wrap;
+  }
+}
+
 table {
   width: 100%;
   min-width: 520px;
@@ -3352,14 +3479,32 @@ body.focus-mode #focus > h2 {
     width: 100%;
   }
 
-  #add-task-btn .btn-label,
   .user-menu .chevron {
     display: none;
   }
 
-  #add-task-btn {
+  /* icon-only on phones, but the label stays for screen readers (display:none would
+     leave the button with no name) */
+  #add-task-btn .btn-label,
+  #focus-toggle .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  #add-task-btn,
+  #focus-toggle {
     width: 40px;
+    min-width: 40px;
     padding: 0;
+  }
+
+  /* brand on the left, the icon buttons on the right, search on its own row */
+  .app-header .app-brand {
+    margin-right: auto;
   }
 
   /* bottom tab bar */
@@ -5301,5 +5446,13 @@ body.focus-mode #focus > h2 {
 
   .user-menu .chevron {
     display: none;
+  }
+
+  /* only the avatar is left, so drop the 4px/10px padding meant for avatar + name + chevron
+     and make it a square like the bell next to it, or the avatar sits 3px left of center */
+  .user-menu > summary {
+    width: 40px;
+    min-width: 40px;
+    padding: 0;
   }
 }

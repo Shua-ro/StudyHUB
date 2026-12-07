@@ -7,6 +7,7 @@ require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/settings.php';
 require __DIR__ . '/../includes/avatars.php';
 require __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/audit.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -118,7 +119,7 @@ function clean_email(mysqli $conn, $value, int $exceptId = 0): string
     return $email;
 }
 
-const LOG_PAGE_SIZE = 25;
+const LOG_PAGE_SIZE = 10;
 
 // "7" = last 7 days, anything else = all time
 function period_condition(array $input, string $column): string
@@ -322,7 +323,8 @@ try {
                 'tasks'          => $tasksTotal,
                 'tasksCreated7'  => $one('SELECT COUNT(*) FROM tasks WHERE created_at >= NOW() - INTERVAL 7 DAY'),
                 'completionRate' => $tasksTotal ? (int) round($tasksDone / $tasksTotal * 100) : 0,
-                'classes'        => $one('SELECT COUNT(*) FROM schedules'),
+                'classes'        => $one('SELECT COUNT(*) FROM schedules'),   // timetable entries students add
+                'classrooms'     => $one('SELECT COUNT(*) FROM classrooms'),
                 'notes'          => $one('SELECT COUNT(*) FROM notes'),
             ],
         ];
@@ -375,11 +377,14 @@ try {
             'FROM audit_log a ' . ($isSuper ? 'LEFT' : 'INNER') . ' JOIN users u ON u.id = a.user_id',
             $where, $types, $params, 'a.created_at DESC, a.id DESC', (int) ($input['page'] ?? 1));
 
+        $names = audit_target_names($conn, $log['rows']);
         $log['rows'] = array_map(fn ($r) => [
             'id'      => (int) $r['id'],
             'time'    => $r['created_at'],
             'type'    => $r['action'],
             'target'  => trim($r['entity_type'] . ' ' . $r['entity_id']),
+            'targetType' => $r['entity_type'],
+            'targetName' => $names[$r['entity_type'] . '|' . $r['entity_id']] ?? null,
             'details' => $r['details'],
             'user'    => $r['username'] !== null
                 ? ['id' => (int) $r['user_id'], 'name' => $r['display_name'], 'email' => $r['username'], 'role' => role_label($r['role'])]

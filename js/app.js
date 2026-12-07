@@ -381,7 +381,9 @@ async function loadAdminReports() {
   setLabel("#report-tasks7", String(content.tasksCreated7));
   setLabel("#report-completion", `${content.completionRate}%`);
   setLabel("#report-tasks-total", `of ${content.tasks} task${content.tasks === 1 ? "" : "s"} finished`);
-  setLabel("#report-classes", String(content.classes));
+  // classrooms teachers run; "classes" from the API are students' timetable entries
+  setLabel("#report-classes", String(content.classrooms ?? 0));
+  setLabel("#report-schedules", `${content.classes} schedule entr${content.classes === 1 ? "y" : "ies"}`);
   setLabel("#report-notes", String(content.notes));
 
   // only super admins get the security numbers
@@ -2309,6 +2311,29 @@ function logAudit(action, targetId, details) {
   state.auditLog = [entry, ...state.auditLog].slice(0, 200);
 }
 
+// "ARCHIVE" -> "Archive", "MODERATION_DELETE" -> "Moderation delete"
+function auditActionLabel(action) {
+  const text = String(action ?? "").toLowerCase().replace(/_/g, " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// entries made in this visit don't have a server name yet: guess the kind from the id
+// and find the name in the tasks already loaded
+function auditTypeFromId(id) {
+  const text = String(id ?? "");
+  if (text.startsWith("CTASK-")) return "classroom_task";
+  if (text.startsWith("TASK-")) return "task";
+  if (text.startsWith("CLASS-")) return "classroom";
+  return "";
+}
+
+function auditLocalName(id) {
+  if (!id) return null;
+  const all = [...state.records, ...state.archivedRecords];
+  const task = all.find((record) => record.id === id || record.classroomAssignmentId === id);
+  return task ? task.title : null;
+}
+
 function renderAuditLog() {
   const body = document.querySelector("#audit-log-body");
   if (!body) return;
@@ -2318,10 +2343,12 @@ function renderAuditLog() {
         .map(
           (entry) => `
             <tr>
-              <td class="nowrap">${escapeHTML(new Date(entry.timestamp).toLocaleString())}</td>
+              <td class="nowrap">${escapeHTML(
+                new Date(entry.timestamp).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+              )}</td>
               <td>${escapeHTML(entry.actor)}</td>
-              <td>${escapeHTML(entry.action)}</td>
-              <td>${escapeHTML(entry.targetId)}</td>
+              <td>${escapeHTML(auditActionLabel(entry.action))}</td>
+              <td>${logItemCell(entry.targetType ?? auditTypeFromId(entry.targetId), entry.targetName ?? auditLocalName(entry.targetId), entry.targetId)}</td>
               <td>${escapeHTML(entry.details)}</td>
             </tr>
           `,
@@ -3643,10 +3670,40 @@ function goToSection(targetId) {
     }
   });
 
+  // keep the page in the URL, so refresh, Back and shared links land on the same page
+  if (!routingFromUrl && location.hash !== `#${targetId}`) {
+    history.pushState(null, "", `#${targetId}`);
+  }
+
   // tell lazy-loading sections (like Users) they're showing
   document.dispatchEvent(new CustomEvent("section:shown", { detail: targetId }));
   return true;
 }
+
+// true while we're following the URL, so goToSection doesn't push it again
+var routingFromUrl = false; // var: safe even if goToSection runs before this line
+
+function roleHomeSection() {
+  if (currentView === "admin") return "admin-dashboard";
+  if (currentView === "teacher") return "teacher-dashboard";
+  return "dashboard";
+}
+
+// open the page the URL names. pages this role doesn't have (they're removed from the DOM),
+// typos and the logo's #dashboard for teachers/admins all go to the role's home page
+function routeFromUrl() {
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  routingFromUrl = true;
+  const found = wanted !== "" && goToSection(wanted);
+  if (!found) goToSection(roleHomeSection());
+  routingFromUrl = false;
+  if (!found && wanted !== "") history.replaceState(null, "", `#${roleHomeSection()}`);
+}
+
+window.addEventListener("hashchange", () => {
+  routeFromUrl();
+  window.scrollTo({ top: 0 });
+});
 
 if (nav) {
   nav.addEventListener("click", (event) => {
@@ -4798,11 +4855,30 @@ function logTime(value) {
   )}</time>`;
 }
 
-// "task TASK-41" -> "Task TASK-41"; whole-app actions (imports, resets) -> "All data".
-function logItem(target) {
-  const text = String(target ?? "").trim();
-  if (!text || text.startsWith("app ")) return "All data";
-  return text.charAt(0).toUpperCase() + text.slice(1);
+// what kind of thing a log entry is about, in plain words
+const LOG_ITEM_KINDS = {
+  task: "Task",
+  classroom_task: "Class task",
+  classroom: "Class",
+  classroom_post: "Class post",
+  classroom_submission: "Submission",
+  file: "File",
+  app: "All data",
+};
+
+function logItemKind(type) {
+  const key = String(type ?? "").trim();
+  if (!key) return "All data";
+  return LOG_ITEM_KINDS[key] ?? key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, " ");
+}
+
+// the item's name with its kind underneath; the internal id (TASK-41) only as a tooltip.
+// items deleted since have no name, so they show just their kind
+function logItemCell(type, name, id) {
+  const kind = logItemKind(type);
+  const tip = id ? ` title="${escapeHTML(id)}"` : "";
+  if (!name) return `<span${tip}>${escapeHTML(kind)}</span>`;
+  return `<span class="person"${tip}><strong>${escapeHTML(name)}</strong><span class="user-email">${escapeHTML(kind)}</span></span>`;
 }
 
 function renderLogRows(rows) {
@@ -4816,7 +4892,7 @@ function renderLogRows(rows) {
           <td class="nowrap">${logTime(r.time)}</td>
           <td>${personCell(r.user)}</td>
           <td class="nowrap">${escapeHTML(ACTIVITY_LABELS[r.type] ?? r.type)}</td>
-          <td class="nowrap">${escapeHTML(logItem(r.target))}</td>
+          <td>${logItemCell(r.targetType ?? String(r.target ?? "").split(" ")[0], r.targetName, String(r.target ?? "").split(" ")[1])}</td>
           <td class="log-details">${escapeHTML(r.details ?? "")}</td>
         </tr>`,
       )
@@ -5017,7 +5093,9 @@ if (focusToggle) {
     const isPressed = focusToggle.getAttribute("aria-pressed") === "true";
     const nextPressed = !isPressed;
     focusToggle.setAttribute("aria-pressed", String(nextPressed));
-    focusToggle.textContent = nextPressed ? "Exit focus" : "Focus mode";
+    // only the label: the button also holds an icon
+    const label = focusToggle.querySelector(".btn-label") ?? focusToggle;
+    label.textContent = nextPressed ? "Exit focus" : "Focus mode";
     document.body.classList.toggle("focus-mode", nextPressed);
   });
 }
@@ -5948,3 +6026,49 @@ if (new URLSearchParams(location.search).has("dev")) {
     });
   }
 }
+
+// phones: tables marked .stack-sm turn each row into a card (see style.css). label every
+// cell with its column heading so the card still says what each value is
+function labelStackedTable(table) {
+  const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+  table.querySelectorAll("tbody tr").forEach((row) => {
+    let col = 0;
+    [...row.children].forEach((cell) => {
+      const span = Number(cell.getAttribute("colspan") || 1);
+      const head = heads[col] ?? "";
+      if (span === 1) {
+        if (col === 0) cell.classList.add("stack-title");
+        else if (!head || /^actions$/i.test(head)) cell.classList.add("stack-actions");
+        else cell.dataset.label = head;
+      }
+      col += span;
+    });
+  });
+}
+
+document.querySelectorAll("table.stack-sm").forEach((table) => {
+  labelStackedTable(table);
+  // rows are re-rendered all the time; only watch for added rows, not our own attribute changes
+  new MutationObserver(() => labelStackedTable(table)).observe(table, {
+    childList: true,
+    subtree: true,
+  });
+});
+
+// Task controls fold away on phones (closed to start) and stay open on bigger screens
+const taskControlsPanel = document.querySelector("#task-controls-panel");
+if (taskControlsPanel) {
+  const phone = window.matchMedia("(max-width: 760px)");
+  const summary = taskControlsPanel.querySelector("summary");
+  const syncTaskControls = () => {
+    taskControlsPanel.open = !phone.matches;
+    // on desktop the summary is just a heading, so keep it out of the tab order
+    if (summary) summary.tabIndex = phone.matches ? 0 : -1;
+  };
+  syncTaskControls();
+  phone.addEventListener("change", syncTaskControls);
+}
+
+// a refresh or shared link with #page opens that page instead of the dashboard
+if (location.hash.length > 1) routeFromUrl();
+

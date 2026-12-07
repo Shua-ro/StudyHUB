@@ -3,8 +3,7 @@
 //   1. too many fails -> 429
 //   2. wrong user/pass -> 401 (same msg for both)
 //   3. pending/suspended/banned -> 403
-//   4. picked the wrong role button -> 403
-//   5. ok, start the session
+//   4. ok, start the session as whatever role the account has (no role picker: the account already knows it)
 
 require __DIR__ . '/../includes/auth.php';
 
@@ -27,10 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $in       = json_decode(file_get_contents('php://input'), true) ?: [];
 $username = strtolower(trim((string) ($in['username'] ?? '')));
 $password = (string) ($in['password'] ?? '');
-$role     = (string) ($in['role'] ?? 'student');
 
 if ($username === '' || $password === '') {
-    reply(['error' => 'Enter your username and password.'], 422);
+    reply(['error' => 'Enter your email and password.'], 422);
 }
 
 $ip = $_SERVER['REMOTE_ADDR'] ?? '';
@@ -89,11 +87,6 @@ try {
         }
         log_security_event('LOGIN_BLOCKED', null, $userId, "Account is {$user['status']}");
         reply(['error' => $message, 'status' => $user['status']], 403);
-    }
-
-    // 4. admins can use either role button, everyone else has to pick their own
-    if (!is_staff_role($user['role']) && $user['role'] !== $role) {
-        reply(['error' => 'The selected role does not match this account.'], 403);
     }
 
     // worked, clear the failed tries

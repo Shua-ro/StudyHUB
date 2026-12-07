@@ -59,7 +59,7 @@
     const data = Object.fromEntries(new FormData(form));
     data.username = (data.username || "").trim().toLowerCase();
 
-    if (!data.username || !data.password) return show("Enter your username and password.");
+    if (!data.username || !data.password) return show("Enter your email and password.");
     if (mode === "signup") {
       if (!data.name || !data.name.trim()) return show("Enter your full name.");
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.username)) return show("Enter a valid email address.");

@@ -26,8 +26,8 @@
           <p id="auth-message" class="auth-message" role="alert" hidden></p>
 
           <form id="auth-form" class="auth-form" data-mode="login" novalidate>
-            <label class="field">Username
-              <input id="username" name="username" type="text" autocomplete="username" maxlength="190" required />
+            <label class="field">Email
+              <input id="username" name="username" type="email" autocomplete="username" inputmode="email" maxlength="190" required />
             </label>
 
             <label class="field">Password
@@ -36,14 +36,6 @@
                 <button class="password-toggle" type="button" data-password-toggle="#password" aria-label="Show password">Show</button>
               </div>
             </label>
-
-            <fieldset class="role-field">
-              <legend>I am a</legend>
-              <div class="role-options">
-                <label class="role-option"><input type="radio" name="role" value="student" checked /><span>Student</span></label>
-                <label class="role-option"><input type="radio" name="role" value="teacher" /><span>Teacher</span></label>
-              </div>
-            </fieldset>
 
             <button class="button button-primary" type="submit">Log in</button>
           </form>

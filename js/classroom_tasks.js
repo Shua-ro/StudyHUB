@@ -62,7 +62,9 @@
       ".ctask-pill--red { background:var(--danger-soft); color:var(--danger); }",
       ".ctask-pill--muted { background:var(--surface-hover); color:var(--text-3); }",
       ".ctask-filter-bar { display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center; margin-bottom:1rem; padding:0.75rem 1rem; border-radius:12px; background:var(--surface); border:1px solid var(--border); }",
-      ".ctask-filter-bar select { width:auto; min-width:190px; }",
+      ".ctask-filter-bar .ctask-filter-field { display:grid; gap:4px; flex:1 1 200px; min-width:0; margin:0; }",
+      ".ctask-filter-bar .ctask-filter-field > span { color:var(--text-3); font-size:0.8125rem; font-weight:500; }",
+      ".ctask-filter-bar select { width:100%; min-width:0; }",
       ".ctask-workspace-banner { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; padding:1rem 1.25rem; border-radius:14px; background:var(--brand-soft); border:1px solid var(--border); margin-bottom:1rem; }",
       ".ctask-meter-track { width:100%; height:10px; border-radius:999px; background:var(--surface-hover); overflow:hidden; margin-top:0.4rem; }",
       ".ctask-meter-fill { display:block; height:100%; border-radius:999px; background:var(--brand); transition:width 0.3s ease; }",
@@ -432,6 +434,15 @@
   function dateText(d) {
     var t = new Date(String(d) + "T00:00:00");
     return isNaN(t) ? String(d) : t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  // "2026-12-06 15:06:14" -> "Dec 6, 3:06 PM", like the Logs page
+  function dateTimeText(d) {
+    if (!d) return "";
+    var t = new Date(String(d).replace(" ", "T"));
+    return isNaN(t)
+      ? String(d)
+      : t.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   }
 
   var preview = { group: [], index: 0, token: 0, returnFocus: null };
@@ -1061,12 +1072,12 @@
       .join("");
 
     bar.innerHTML = [
-      '<label style="display:flex;align-items:center;gap:0.45rem;margin:0;">',
-      '  <span class="section-note">Class:</span>',
+      '<label class="ctask-filter-field">',
+      '  <span>Class</span>',
       '  <select data-filter-class="1">' + classOptions + "</select>",
       "</label>",
-      '<label style="display:flex;align-items:center;gap:0.45rem;margin:0;">',
-      '  <span class="section-note">Status:</span>',
+      '<label class="ctask-filter-field">',
+      '  <span>Status</span>',
       '  <select data-filter-status="1">',
       '    <option value="">All Statuses</option>',
       '    <option value="submitted">Pending Review</option>',
@@ -1271,7 +1282,7 @@
                 '</strong><br><small class="section-note">' +
                 escapeHtml(preview) +
                 "</small></td>",
-              "  <td>" + escapeHtml(s.submitted_at || "") + "</td>",
+              "  <td class=\"nowrap\">" + escapeHtml(dateTimeText(s.submitted_at)) + "</td>",
               "  <td>" + statusBadge + "</td>",
               '  <td><button type="button" class="classroom-button" data-grade-sub="' +
                 escapeHtml(s.id) +
