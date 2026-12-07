@@ -1,4 +1,4 @@
-// SHUA (StudyHub Assistant): floating button (bottom right) + chat panel, on every student page.
+// StudyHub Assistant: floating button (bottom right) + chat panel, on every student page.
 // talks only to api/assistant.php, which adds the student's data and calls the AI provider
 // (the key never reaches the browser). the conversation lasts until a reload, across pages.
 (() => {
@@ -47,7 +47,7 @@
   const history = []; // [{ role: "user" | "assistant", content }]
 
   function setLeft(n) {
-    if (typeof n === "number") left.textContent = `StudyHub Assistant · ${n} question${n === 1 ? "" : "s"} left today`;
+    if (typeof n === "number") left.textContent = `${n} question${n === 1 ? "" : "s"} left today`;
   }
 
   // plain text in, with line breaks kept (textContent, never innerHTML: the reply is model output)
@@ -56,7 +56,7 @@
     item.className = `assistant-msg is-${role} ${extraClass}`.trim();
     const who = document.createElement("span");
     who.className = "sr-only";
-    who.textContent = role === "user" ? "You: " : "SHUA: ";
+    who.textContent = role === "user" ? "You: " : "Assistant: ";
     const body = document.createElement("p");
     // models sometimes add markdown anyway: drop **bold** / ## heading marks, they show up as raw symbols
     body.textContent = role === "assistant" ? text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "") : text;
@@ -72,7 +72,7 @@
     form.hidden = true;
     suggestions.hidden = true;
     card.querySelector("#assistant-off").hidden = false;
-    left.textContent = "StudyHub Assistant";
+    left.textContent = "";
   }
 
   async function ask(question) {

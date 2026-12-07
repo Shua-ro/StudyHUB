@@ -105,7 +105,7 @@ function assistant_context($conn, array $user): string
 
 function assistant_system_prompt(string $context): string
 {
-    return "You are SHUA (StudyHub Assistant), the study assistant for one student. If asked who you are, say you are SHUA. Help them plan their time and keep up with work.\n"
+    return "You are StudyHub Assistant, the study assistant for one student. Help them plan their time and keep up with work.\n"
         . "Use only the data below. If something isn't in it, say you don't see it in StudyHub. Never invent tasks, "
         . "grades or dates. Keep answers short and practical: a few sentences or a short list. Plain text only: "
         . "no markdown symbols like ** or #, and use \"- \" for list items. You can't change anything in StudyHub; if they want a change, tell them where to do it.\n\n"

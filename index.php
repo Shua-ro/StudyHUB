@@ -2126,21 +2126,21 @@ function asset(string $path): string
     <!-- AI study assistant: floating button + chat panel on every student page
          (js/assistant.js -> api/assistant.php). only on the feature/ai-assistant branch -->
     <div id="assistant" class="assistant-dock" data-view="student">
-      <button type="button" id="assistant-fab" class="assistant-fab" aria-label="Ask SHUA" aria-expanded="false" aria-controls="assistant-panel">
+      <button type="button" id="assistant-fab" class="assistant-fab" aria-label="Ask StudyHub Assistant" aria-expanded="false" aria-controls="assistant-panel">
         <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>
       </button>
       <section id="assistant-panel" class="assistant-panel" role="dialog" aria-labelledby="assistant-title" hidden>
         <header class="assistant-head">
           <div>
-            <h2 id="assistant-title">SHUA</h2>
-            <p class="assistant-left" id="assistant-left" aria-live="polite">StudyHub Assistant</p>
+            <h2 id="assistant-title">StudyHub Assistant</h2>
+            <p class="assistant-left" id="assistant-left" aria-live="polite"></p>
           </div>
           <button type="button" class="btn assistant-close" id="assistant-close" aria-label="Close assistant">
             <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
           </button>
         </header>
         <div class="assistant-body">
-          <p class="assistant-intro" id="assistant-intro">Hi, I'm SHUA. Ask me about your tasks, class schedule and notes.</p>
+          <p class="assistant-intro" id="assistant-intro">Ask about your tasks, class schedule and notes.</p>
           <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-label="Conversation" hidden></div>
           <div class="assistant-suggestions" id="assistant-suggestions">
             <button type="button" data-ask="What's due this week?">What's due this week?</button>
