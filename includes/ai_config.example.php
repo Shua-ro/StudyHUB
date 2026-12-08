@@ -9,9 +9,9 @@ return [
     'api_key'     => '',                                        // nvapi-...
     'base_url'    => 'https://integrate.api.nvidia.com/v1',
     'model'       => 'nvidia/nemotron-3.5-lightning-30b-a3b',                   // small + fast. list: build.nvidia.com/models
-    'max_tokens'  => 400,                                       // keeps answers short (and token use low)
-    'timeout'     => 20,                                        // seconds before we give up
+    'max_tokens'  => 4000,                                      // room for the model to think first, then answer
+    'timeout'     => 150,                                       // seconds before we give up (thinking can take a minute+)
     'daily_limit' => 40,                                        // questions per user per day
-    // sent along with each request. Nemotron 3.5 "thinks" first and runs out of tokens unless this is off
-    'request_extra' => ['chat_template_kwargs' => ['enable_thinking' => false]],
+    // thinking on: slower (a few seconds) but it follows the rules, e.g. asks instead of guessing a meeting time
+    'request_extra' => ['chat_template_kwargs' => ['enable_thinking' => true]],
 ];

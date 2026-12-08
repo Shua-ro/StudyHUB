@@ -23,10 +23,10 @@ function assistant_config(): ?array
     }
     return $config + [
         'base_url' => 'https://integrate.api.nvidia.com/v1', 'model' => 'nvidia/nemotron-3.5-lightning-30b-a3b',
-        'max_tokens' => 400, 'timeout' => 20, 'daily_limit' => 40,
-        // extra fields for the request. Nemotron 3.5 is a "thinking" model: left on, it spends the whole
-        // max_tokens reasoning and returns no answer. other models just ignore this
-        'request_extra' => ['chat_template_kwargs' => ['enable_thinking' => false]],
+        'max_tokens' => 4000, 'timeout' => 150, 'daily_limit' => 40,
+        // extra fields for the request. Nemotron 3.5 is a "thinking" model: thinking makes it follow the
+        // rules (no guessed times), but the reasoning counts toward max_tokens, so keep that high
+        'request_extra' => ['chat_template_kwargs' => ['enable_thinking' => true]],
     ];
 }
 
@@ -55,7 +55,7 @@ function assistant_context($conn, array $user): string
 {
     $id = (int) $user['id'];
     // the database's clock, same as every other date in StudyHub (PHP's own timezone may be UTC)
-    $now = mysqli_fetch_row(mysqli_query($conn, "SELECT DATE_FORMAT(NOW(), '%W, %M %e, %Y (%H:%i)')"))[0];
+    $now = mysqli_fetch_row(mysqli_query($conn, "SELECT DATE_FORMAT(NOW(), '%W, %M %e, %Y (%l:%i %p)')"))[0];
     $lines = ["Today is $now.", "Student: {$user['name']}."];
 
     $stmt = mysqli_prepare($conn,
@@ -86,7 +86,10 @@ function assistant_context($conn, array $user): string
         $lines[] = '- none';
     }
     foreach ($schedule as $s) {
-        $lines[] = "- {$s['day']} {$s['startTime']}-{$s['endTime']} {$s['className']}"
+        // 12-hour times, like the rest of StudyHub shows them (the model copies whatever format it's given)
+        $from = date('g:i A', strtotime($s['startTime']));
+        $to = date('g:i A', strtotime($s['endTime']));
+        $lines[] = "- {$s['day']} $from-$to {$s['className']}"
             . ($s['courseCode'] ? " ({$s['courseCode']})" : '');
     }
 
@@ -107,8 +110,14 @@ function assistant_system_prompt(string $context): string
 {
     return "You are StudyHub Assistant, the study assistant for one student. Help them plan their time and keep up with work.\n"
         . "Use only the data below. If something isn't in it, say you don't see it in StudyHub. Never invent tasks, "
-        . "grades or dates. Keep answers short and practical: a few sentences or a short list. Plain text only: "
-        . "no markdown symbols like ** or #, and use \"- \" for list items. You can't change anything in StudyHub; if they want a change, tell them where to do it.\n\n"
+        . "grades or dates. You can't change anything in StudyHub; if they want a change, tell them where to do it.\n"
+        // the chat renders "- " lists and **bold** (js/assistant.js renderReply). keep these as loose guidance:
+        // strict counts ("max 5 items, under 20 words") made the model spend its whole budget re-checking them
+        . "Keep answers short: one sentence that answers the question, then a short \"- \" list if it helps.\n"
+        // a one-off meeting has no field of its own in StudyHub, so students write it in a note
+        . "Before planning a day, read the NOTES for meetings, events or appointments on that date and plan around them "
+        . "as well as the class schedule. If a note mentions an event without a time, say so and ask.\n"
+        . "When the student corrects you or adds something, give the complete updated plan, not just a description of what changed.\n\n"
         . "--- STUDENT DATA ---\n$context";
 }
 
@@ -169,6 +178,7 @@ function assistant_ask(array $config, string $system, array $history, string $qu
     }
     $messages[] = ['role' => 'user', 'content' => $question];
 
+    $started = microtime(true);
     [$raw, $status, $error] = assistant_post(
         rtrim($config['base_url'], '/') . '/chat/completions',
         $config['api_key'],
@@ -181,8 +191,9 @@ function assistant_ask(array $config, string $system, array $history, string $qu
         (int) $config['timeout']
     );
 
+    $seconds = round(microtime(true) - $started);
     if ($raw === false) {
-        error_log("assistant: request failed: $error");
+        error_log("assistant: request failed after {$seconds}s: $error");
         return ['ok' => false, 'busy' => true, 'message' => 'The assistant took too long to answer. Try again in a moment.'];
     }
     $data = json_decode($raw, true);
@@ -202,11 +213,15 @@ function assistant_ask(array $config, string $system, array $history, string $qu
     if ($status === 200 && $reply === '' && !empty($data['choices'][0]['message']['reasoning_content'])) {
         error_log("assistant: model only 'thought', no answer ({$config['model']})");
         return ['ok' => false, 'busy' => false,
-                'message' => 'The model used its whole answer length thinking. Turn thinking off or raise max_tokens in includes/ai_config.php.'];
+                'message' => 'The model used its whole answer length thinking. Raise max_tokens in includes/ai_config.php, or ask a shorter question.'];
     }
     if ($status !== 200 || $reply === '') {
         error_log("assistant: unexpected answer ($status): " . mb_substr((string) $raw, 0, 300));
         return ['ok' => false, 'busy' => true, 'message' => "The assistant couldn't answer that. Try again."];
+    }
+    // hit max_tokens mid-answer: say so instead of showing a half plan as if it were complete
+    if (($data['choices'][0]['finish_reason'] ?? '') === 'length') {
+        $reply .= "\n\n(Answer cut short. Ask me to continue.)";
     }
     return ['ok' => true, 'reply' => $reply];
 }

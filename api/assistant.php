@@ -20,6 +20,10 @@ $user = api_user();
 if ($user['role'] !== 'student') {
     reply(['ok' => false, 'message' => 'The study assistant is for student accounts.'], 403);
 }
+// the AI can think for a minute or more: release the session so the rest of StudyHub doesn't hang
+// meanwhile (nothing below writes to $_SESSION), and let PHP outlive the AI's own timeout
+session_write_close();
+set_time_limit(180);
 
 $config = assistant_config();
 $limit  = (int) ($config['daily_limit'] ?? 0);

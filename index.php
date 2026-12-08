@@ -2156,6 +2156,7 @@ function asset(string $path): string
           <label for="assistant-input" class="sr-only">Ask a question</label>
           <input id="assistant-input" maxlength="500" autocomplete="off" placeholder="e.g. Am I free Thursday afternoon?" />
           <button type="submit" class="btn btn-primary">Ask</button>
+          <p class="assistant-note">Can make mistakes. Double-check important dates.</p>
         </form>
       </section>
     </div>
