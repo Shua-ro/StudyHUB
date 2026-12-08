@@ -22,9 +22,10 @@
     durations: { ...DEFAULT_DURATIONS },
     intention: '',
     timerId: null,
-    startTime: null,         // when it started, for accurate timing
-    pausedTimeRemaining: null // time remaining when paused
+    endsAt: null             // ms timestamp the running session ends; remaining = endsAt - now
   };
+
+  const BASE_TITLE = document.title;
 
   // dom elements
   const elements = {
@@ -99,8 +100,7 @@
         // don't restore a running timer
         state.isRunning = false;
         state.timerId = null;
-        state.startTime = null;
-        state.pausedTimeRemaining = null;
+        state.endsAt = null;
       }
     } catch (e) {
       console.warn('[Pomodoro] Failed to load state:', e);
@@ -172,6 +172,7 @@
     if (!elements.timeDisplay || !elements.phaseLabel || !elements.timerStatus) return;
 
     elements.timeDisplay.textContent = formatTime(state.timeRemaining);
+    updateTitle();
     elements.phaseLabel.textContent = getModeLabel();
     elements.timerStatus.textContent = getStatusText();
 
@@ -183,7 +184,8 @@
     }
 
     if (elements.startBtn) {
-      elements.startBtn.textContent = state.isRunning ? 'Pause' : 'Start focusing';
+      const paused = !state.isRunning && state.timeRemaining < getCurrentDuration();
+      elements.startBtn.textContent = state.isRunning ? 'Pause' : paused ? 'Resume' : 'Start focusing';
       elements.startBtn.classList.toggle('pomo-running', state.isRunning);
     }
 
@@ -216,16 +218,22 @@
     if (elements.longDurationInput) elements.longDurationInput.value = Math.round(state.durations.long / 60);
   }
 
+  // seconds left, from the end time (a counter would drift, and browsers slow timers in background tabs)
+  function secondsLeft() {
+    return Math.max(0, Math.ceil((state.endsAt - Date.now()) / 1000));
+  }
+
+  // "(18:42) StudyHub" while running, so the countdown shows on the browser tab
+  function updateTitle() {
+    document.title = state.isRunning ? `(${formatTime(state.timeRemaining)}) ${BASE_TITLE}` : BASE_TITLE;
+  }
+
   function startTimer() {
     if (state.isRunning) return;
 
     state.isRunning = true;
-    state.startTime = Date.now();
-    // use the paused time if there is one
-    if (state.pausedTimeRemaining !== null) {
-      state.timeRemaining = state.pausedTimeRemaining;
-      state.pausedTimeRemaining = null;
-    }
+    // continue from whatever is left (a fresh session, or where it was paused)
+    state.endsAt = Date.now() + state.timeRemaining * 1000;
 
     state.timerId = setInterval(tick, 1000);
     updateDisplay();
@@ -235,14 +243,14 @@
   function pauseTimer() {
     if (!state.isRunning) return;
 
+    state.timeRemaining = secondsLeft();
     state.isRunning = false;
     if (state.timerId) {
       clearInterval(state.timerId);
       state.timerId = null;
     }
-    const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
-    state.pausedTimeRemaining = Math.max(0, state.timeRemaining - elapsed);
-    state.startTime = null;
+    state.endsAt = null;
+    saveState();
     updateDisplay();
     playSound('pause');
   }
@@ -258,11 +266,7 @@
   function tick() {
     if (!state.isRunning) return;
 
-    // work it out from the start time, decrementing drifts
-    const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
-    const initialDuration = getCurrentDuration();
-    state.timeRemaining = Math.max(0, initialDuration - elapsed);
-
+    state.timeRemaining = secondsLeft();
     updateDisplay();
 
     if (state.timeRemaining <= 0) {
@@ -298,7 +302,6 @@
     }
 
     state.timeRemaining = getCurrentDuration();
-    state.pausedTimeRemaining = null;
     saveState();
     updateDisplay();
   }
@@ -306,7 +309,6 @@
   function resetTimer() {
     pauseTimer();
     state.timeRemaining = getCurrentDuration();
-    state.pausedTimeRemaining = null;
     state.mode = 'focus';
     state.cycle = 1;
     saveState();
@@ -335,7 +337,6 @@
     }
 
     state.timeRemaining = getCurrentDuration();
-    state.pausedTimeRemaining = null;
     saveState();
     updateDisplay();
   }
@@ -346,7 +347,6 @@
 
     state.mode = mode;
     state.timeRemaining = getCurrentDuration();
-    state.pausedTimeRemaining = null;
     saveState();
     updateDisplay();
   }
@@ -568,12 +568,10 @@
 
     document.addEventListener('keydown', handleKeydown);
 
-    // pause when the tab's hidden
+    // keeps running in other tabs (students study from PDFs and slides there). background tabs get
+    // slow timers, so catch up the moment the tab is visible again
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && state.isRunning) {
-        pauseTimer();
-        showMessage('Timer paused (tab hidden). Click to resume.');
-      }
+      if (!document.hidden) tick();
     });
   }
 
