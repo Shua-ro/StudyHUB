@@ -6520,3 +6520,123 @@ body:has(#assistant) #app {
 #teacher-dashboard > .page-head {
   margin-bottom: var(--space-5);
 }
+
+/* student Today, lighter: counts as a slim strip, one to-do list per class, a compact study line */
+.sh-summary {
+  gap: var(--space-2);
+}
+
+.sh-stat {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+}
+
+.sh-stat strong {
+  font-size: 1.375rem;
+}
+
+.sh-stat--zero strong {
+  color: var(--text-3);
+}
+
+.sh-stat--due strong {
+  color: var(--text);
+}
+
+.sh-class-head {
+  margin-bottom: var(--space-2);
+}
+
+.sh-standing--none {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.sh-todo .sh-item {
+  align-items: center;
+  padding: var(--space-3) 0;
+}
+
+.sh-tag {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: 2px;
+}
+
+.sh-item-main .sh-soon {
+  color: var(--warning);
+}
+
+.sh-caught-up {
+  margin: var(--space-2) 0 0;
+  color: var(--text-3);
+}
+
+.sh-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.sh-latest {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 0.875rem;
+}
+
+.sh-latest strong {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+#student-home .sh-foot .sh-open-link {
+  min-height: 0;
+}
+
+/* Study today: one line, not a second card competing with the classes */
+#dash-study {
+  padding-block: var(--space-2);
+}
+
+#dash-study > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+#dash-study .card-title {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+#dash-study #dash-start-focus {
+  min-height: 36px;
+}
+
+@media (max-width: 760px) {
+  .sh-stat {
+    display: block;
+  }
+}
+
+/* the classes grid spaces its cards; drop the stacked-card margin inside it */
+.sh-classes > .content-card {
+  margin-top: 0;
+}

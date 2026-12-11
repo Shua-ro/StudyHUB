@@ -1,5 +1,5 @@
 // student home (#dashboard): where each class stands for this student.
-//   per class: standing, at-risk warning, Due soon / Missing / Returned
+//   per class: standing, at-risk warning, one to-do list (missing first, then due soon), latest grade
 // the student can't change any of these: deadlines, Missing, late penalties and the standing
 // are decided on the server (includes/assignment_rules.php) and come from api/gradebook.php
 (function () {
@@ -37,14 +37,18 @@
     return Number.isInteger(n) ? String(n) : Number(n).toFixed(1);
   }
 
-  function emptyLine(text) {
-    return '<p class="sh-empty">' + esc(text) + "</p>";
-  }
-
-  // one row: what it is and what it means on the left, its one action (if any) on the right.
-  // everything wraps, so nothing is cut off in a narrow column
-  function item(main, action) {
-    return '<li class="sh-item"><div class="sh-item-main">' + main + "</div>" + (action || "") + "</li>";
+  // "today 6:14 PM", "tomorrow 6:14 PM", "Tue, Dec 15, 10:14 PM"
+  function dueText(value) {
+    var d = toDate(value);
+    if (!d || isNaN(d)) return "no deadline";
+    var time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    var today = new Date();
+    var days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) -
+      new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
+    if (days === 0) return "today " + time;
+    if (days === 1) return "tomorrow " + time;
+    if (days === -1) return "yesterday " + time;
+    return when(value);
   }
 
   function turnInButton(w, label) {
@@ -53,79 +57,80 @@
       esc(label) + "</button>";
   }
 
-  function dueItem(w) {
-    var h = hoursLeft(w.due_at);
-    var left = h < 1 ? "Less than an hour left" : h < 48 ? Math.round(h) + " h left" : "";
-    return item(
-      "<strong>" + esc(w.title) + "</strong>" +
-      '<span class="section-note">Due ' + esc(when(w.due_at)) + (w.late_policy === "reject" ? " · no late work" : "") + "</span>" +
-      (left ? '<span class="sh-when sh-when--soon">' + esc(left) + "</span>" : ""),
-      turnInButton(w, "Turn in")
-    );
-  }
-
-  function missingItem(w) {
-    var rule = !w.can_submit
-      ? "Closed · counts as 0"
-      : w.late_policy === "penalty" && w.late_penalty_pct > 0
-        ? "Late work accepted · −" + w.late_penalty_pct + "% per day late"
-        : "Late work accepted";
-    return item(
-      "<strong>" + esc(w.title) + "</strong>" +
-      '<span class="section-note">Was due ' + esc(when(w.due_at)) + "</span>" +
-      '<span class="sh-when' + (w.can_submit ? "" : " sh-when--closed") + '">' + esc(rule) + "</span>",
-      w.can_submit ? turnInButton(w, "Turn in late") : ""
-    );
-  }
-
-  function returnedItem(w) {
-    var pct = w.max_score ? Math.round((w.score / w.max_score) * 100) : 0;
-    return item(
-      "<strong>" + esc(w.title) + "</strong>" +
-      '<span class="sh-score">' + esc(num(w.score)) + "/" + esc(num(w.max_score)) + " (" + pct + "%)</span>" +
-      '<span class="section-note">' +
-      (w.penalty_pct > 0 ? esc(num(w.raw_score)) + " − " + esc(num(w.penalty_pct)) + "% late penalty" : "On time") + "</span>" +
-      (w.feedback ? '<span class="sh-feedback" title="' + esc(w.feedback) + '">“' + esc(w.feedback) + "”</span>" : "")
-    );
-  }
-
-  function column(title, cls, items, render, emptyText) {
+  // one to-do row: the title, one line of what it means, and its action
+  function todo(w, isMissing) {
+    var parts;
+    var action = "";
+    if (isMissing) {
+      parts = ["Was due " + dueText(w.due_at)];
+      if (!w.can_submit) parts.push("closed, counts as 0");
+      else if (w.late_policy === "penalty" && w.late_penalty_pct > 0) parts.push("late: −" + w.late_penalty_pct + "% per day");
+      else parts.push("late work accepted");
+      if (w.can_submit) action = turnInButton(w, "Turn in late");
+    } else {
+      var h = hoursLeft(w.due_at);
+      parts = ["Due " + dueText(w.due_at)];
+      if (h < 48) parts.push(h < 1 ? "under an hour left" : Math.round(h) + " h left");
+      if (w.late_policy === "reject") parts.push("no late work");
+      action = turnInButton(w, "Turn in");
+    }
+    var soon = !isMissing && hoursLeft(w.due_at) < 48;
     return (
-      '<div class="sh-col ' + cls + '"><h4>' + esc(title) + (items.length ? " · " + items.length : "") + "</h4>" +
-      (items.length ? '<ul class="sh-list">' + items.map(render).join("") + "</ul>" : emptyLine(emptyText)) +
-      "</div>"
+      '<li class="sh-item' + (isMissing ? " sh-item--missing" : "") + '">' +
+      '<div class="sh-item-main"><strong>' + esc(w.title) +
+      (isMissing ? ' <span class="sh-tag">Missing</span>' : "") + "</strong>" +
+      '<span class="section-note' + (soon ? " sh-soon" : "") + '">' + esc(parts.join(" · ")) + "</span></div>" +
+      action + "</li>"
     );
   }
 
   function classCard(c) {
     var s = c.standing;
     var meta = [c.subject, c.section, c.teacher_name].filter(Boolean).map(esc).join(" · ");
+    // what to do: missing work first (it costs points every day), then what is due soon
+    var items = c.missing.map(function (w) { return todo(w, true); })
+      .concat(c.due_soon.map(function (w) { return todo(w, false); }));
+    var latest = c.returned[0];
+    var latestPct = latest && latest.max_score ? Math.round((latest.score / latest.max_score) * 100) : 0;
     return (
       '<section class="content-card sh-class" aria-labelledby="sh-class-' + c.id + '">' +
       '<div class="sh-class-head">' +
       '<div><h3 id="sh-class-' + c.id + '">' + esc(c.title) + "</h3>" +
       (meta ? '<p class="section-note">' + meta + "</p>" : "") + "</div>" +
-      '<div class="sh-standing"><strong>' + (s.average == null ? "—" : esc(s.average) + "%") + "</strong>" +
-      "<span>" + (s.average == null ? "No grades yet" : "Your standing") + "</span></div>" +
+      (s.average == null
+        ? '<p class="sh-standing sh-standing--none">No grades yet</p>'
+        : '<div class="sh-standing"><strong>' + esc(s.average) + "%</strong><span>Your standing</span></div>") +
       "</div>" +
       (c.at_risk.length
         ? '<p class="sh-risk" role="status"><strong>You are at risk in this class:</strong> ' + esc(c.at_risk.join(" · ")) +
           ". Turn in missing work your teacher still accepts, or talk to your teacher.</p>"
         : "") +
-      '<div class="sh-columns">' +
-      column("Due soon", "sh-col--due", c.due_soon, dueItem, "Nothing due. You're caught up.") +
-      column("Missing", "sh-col--missing", c.missing, missingItem, "Nothing missing.") +
-      column("Returned", "sh-col--returned", c.returned, returnedItem, "No graded work yet.") +
-      "</div>" +
-      '<div class="sh-open"><button type="button" class="sh-open-link" data-sh-open data-sh-class="' + esc(c.id) + '">Open this class in Classroom</button></div>' +
-      "</section>"
+      (items.length
+        ? '<ul class="sh-list sh-todo">' + items.join("") + "</ul>"
+        : '<p class="sh-caught-up">All caught up. Nothing due or missing.</p>') +
+      '<div class="sh-foot">' +
+      (latest
+        ? '<p class="sh-latest">Latest grade: <strong>' + esc(latest.title) + "</strong> · " +
+          esc(num(latest.score)) + "/" + esc(num(latest.max_score)) + " (" + latestPct + "%)" +
+          (latest.penalty_pct > 0 ? " after a " + esc(num(latest.penalty_pct)) + "% late penalty" : "") + "</p>"
+        : '<p class="sh-latest">No grades returned yet.</p>') +
+      '<button type="button" class="sh-open-link" data-sh-open data-sh-class="' + esc(c.id) + '">Open in Classroom</button>' +
+      "</div></section>"
     );
   }
 
+  // a count is coloured only when it is worth attention: red for missing work, green for grades back
+  function setStat(id, value, tone) {
+    var el = $(id);
+    el.textContent = String(value);
+    el.parentNode.classList.toggle("sh-stat--" + tone, value > 0);
+    el.parentNode.classList.toggle("sh-stat--zero", value === 0);
+  }
+
   function render(data) {
-    $("sh-due-count").textContent = String(data.totals.due_soon);
-    $("sh-missing-count").textContent = String(data.totals.missing);
-    $("sh-returned-count").textContent = String(data.totals.returned);
+    setStat("sh-due-count", data.totals.due_soon, "due");
+    setStat("sh-missing-count", data.totals.missing, "danger");
+    setStat("sh-returned-count", data.totals.returned, "brand");
     $("sh-classes").innerHTML = data.classes.length
       ? data.classes.map(classCard).join("")
       : '<section class="content-card"><h3>You are not in a class yet</h3>' +

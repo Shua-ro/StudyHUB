@@ -138,7 +138,7 @@ function asset(string $path): string
         <p id="search-status" class="sr-only" role="status" aria-live="polite"></p>
       </form>
 
-      <button type="button" id="add-task-btn" class="btn btn-primary" data-view="student">
+      <button type="button" id="add-task-btn" class="btn" data-view="student">
         <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
         <span class="btn-label">Add task</span>
       </button>
@@ -1068,8 +1068,8 @@ function asset(string $path): string
         <div class="dashboard-wide" id="student-home" aria-busy="true">
           <div class="sh-summary" aria-live="polite">
             <div class="sh-stat"><strong id="sh-due-count">–</strong><span>Due soon</span></div>
-            <div class="sh-stat sh-stat--danger"><strong id="sh-missing-count">–</strong><span>Missing</span></div>
-            <div class="sh-stat sh-stat--brand"><strong id="sh-returned-count">–</strong><span>Returned with a grade</span></div>
+            <div class="sh-stat"><strong id="sh-missing-count">–</strong><span>Missing</span></div>
+            <div class="sh-stat"><strong id="sh-returned-count">–</strong><span>Returned with a grade</span></div>
           </div>
           <div id="sh-classes" class="sh-classes"></div>
         </div>
