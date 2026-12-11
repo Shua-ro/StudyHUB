@@ -41,39 +41,51 @@
     return '<p class="sh-empty">' + esc(text) + "</p>";
   }
 
+  // one row: what it is and what it means on the left, its one action (if any) on the right.
+  // everything wraps, so nothing is cut off in a narrow column
+  function item(main, action) {
+    return '<li class="sh-item"><div class="sh-item-main">' + main + "</div>" + (action || "") + "</li>";
+  }
+
+  function turnInButton(w, label) {
+    return '<button type="button" class="btn tc-btn-sm sh-turn-in" data-sh-turn-in="' + esc(w.task_id) +
+      '" data-sh-class="' + esc(w.classroom_id) + '" aria-label="' + esc(label + ": " + w.title) + '">' +
+      esc(label) + "</button>";
+  }
+
   function dueItem(w) {
     var h = hoursLeft(w.due_at);
-    var soon = h < 48;
-    var left = h < 1 ? "less than an hour left" : h < 48 ? Math.round(h) + " h left" : "";
-    return (
-      '<li class="sh-item">' +
-      '<div class="sh-item-main"><strong>' + esc(w.title) + "</strong>" +
-      '<span class="section-note">' + esc(when(w.due_at)) + (w.late_policy === "reject" ? " · no late work" : "") + "</span></div>" +
-      (left ? '<span class="sh-when' + (soon ? " sh-when--soon" : "") + '">' + esc(left) + "</span>" : "") +
-      "</li>"
+    var left = h < 1 ? "Less than an hour left" : h < 48 ? Math.round(h) + " h left" : "";
+    return item(
+      "<strong>" + esc(w.title) + "</strong>" +
+      '<span class="section-note">Due ' + esc(when(w.due_at)) + (w.late_policy === "reject" ? " · no late work" : "") + "</span>" +
+      (left ? '<span class="sh-when sh-when--soon">' + esc(left) + "</span>" : ""),
+      turnInButton(w, "Turn in")
     );
   }
 
   function missingItem(w) {
-    return (
-      '<li class="sh-item">' +
-      '<div class="sh-item-main"><strong>' + esc(w.title) + "</strong>" +
-      '<span class="section-note">Was due ' + esc(when(w.due_at)) + "</span></div>" +
-      '<span class="sh-when">' + (w.can_submit ? "Late work still accepted" : "Closed · counts as 0") + "</span>" +
-      "</li>"
+    var rule = !w.can_submit
+      ? "Closed · counts as 0"
+      : w.late_policy === "penalty" && w.late_penalty_pct > 0
+        ? "Late work accepted · −" + w.late_penalty_pct + "% per day late"
+        : "Late work accepted";
+    return item(
+      "<strong>" + esc(w.title) + "</strong>" +
+      '<span class="section-note">Was due ' + esc(when(w.due_at)) + "</span>" +
+      '<span class="sh-when' + (w.can_submit ? "" : " sh-when--closed") + '">' + esc(rule) + "</span>",
+      w.can_submit ? turnInButton(w, "Turn in late") : ""
     );
   }
 
   function returnedItem(w) {
     var pct = w.max_score ? Math.round((w.score / w.max_score) * 100) : 0;
-    return (
-      '<li class="sh-item">' +
-      '<div class="sh-item-main"><strong>' + esc(w.title) + "</strong>" +
-      '<span class="section-note">' +
-      (w.penalty_pct > 0 ? esc(num(w.raw_score)) + " − " + esc(num(w.penalty_pct)) + "% late penalty" : "On time") +
-      (w.feedback ? " · “" + esc(w.feedback) + "”" : "") + "</span></div>" +
+    return item(
+      "<strong>" + esc(w.title) + "</strong>" +
       '<span class="sh-score">' + esc(num(w.score)) + "/" + esc(num(w.max_score)) + " (" + pct + "%)</span>" +
-      "</li>"
+      '<span class="section-note">' +
+      (w.penalty_pct > 0 ? esc(num(w.raw_score)) + " − " + esc(num(w.penalty_pct)) + "% late penalty" : "On time") + "</span>" +
+      (w.feedback ? '<span class="sh-feedback" title="' + esc(w.feedback) + '">“' + esc(w.feedback) + "”</span>" : "")
     );
   }
 
@@ -105,7 +117,7 @@
       column("Missing", "sh-col--missing", c.missing, missingItem, "Nothing missing.") +
       column("Returned", "sh-col--returned", c.returned, returnedItem, "No graded work yet.") +
       "</div>" +
-      '<div class="sh-open"><button type="button" class="btn" data-sh-open>Open Classroom to turn in work</button></div>' +
+      '<div class="sh-open"><button type="button" class="sh-open-link" data-sh-open data-sh-class="' + esc(c.id) + '">Open this class in Classroom</button></div>' +
       "</section>"
     );
   }
@@ -138,11 +150,34 @@
       });
   }
 
-  document.addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-sh-open]");
-    if (!btn) return;
+  function openClassroom(classId) {
     var link = document.querySelector('.primary-nav a[href="#student-classroom"]');
     if (link) link.click();
+    if (classId && window.showClassroomClass) window.showClassroomClass(classId);
+  }
+
+  // Turn in: open Classroom on that class and open the task's own submit dialog.
+  // the class's task list may still be loading, so wait for its button (up to ~4 s)
+  function openTurnIn(classId, taskId) {
+    openClassroom(classId);
+    var tries = 0;
+    (function find() {
+      var target = document.querySelector('#student-classroom [data-submit-ctask="' + taskId + '"]');
+      if (target) {
+        target.scrollIntoView({ block: "center" });
+        target.click();
+      } else if (++tries < 40) {
+        if (tries === 10 && window.showClassroomClass) window.showClassroomClass(classId);
+        setTimeout(find, 100);
+      }
+    })();
+  }
+
+  document.addEventListener("click", function (e) {
+    var turnIn = e.target.closest("[data-sh-turn-in]");
+    if (turnIn) return openTurnIn(turnIn.getAttribute("data-sh-class"), turnIn.getAttribute("data-sh-turn-in"));
+    var btn = e.target.closest("[data-sh-open]");
+    if (btn) openClassroom(btn.getAttribute("data-sh-class"));
   });
 
   document.addEventListener("section:shown", function (e) {

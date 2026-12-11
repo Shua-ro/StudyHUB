@@ -6377,3 +6377,146 @@ body:has(#assistant) #app {
 .task-form-panel[open] > summary {
   margin-bottom: 1rem;
 }
+
+/* student home: items wrap instead of colliding; each one carries its own action */
+.sh-item {
+  align-items: flex-start;
+}
+
+.sh-item-main .section-note,
+.sh-item-main .sh-when {
+  overflow: visible;
+  white-space: normal;
+}
+
+.sh-when--closed {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.sh-feedback {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sh-turn-in {
+  flex-shrink: 0;
+  border-color: var(--brand) !important;
+  color: var(--brand) !important;
+}
+
+.sh-open-link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (max-width: 960px) {
+  .sh-columns {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+
+  .sh-columns .sh-col + .sh-col {
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 760px) {
+  .sh-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .sh-stat {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .sh-stat strong {
+    font-size: 1.375rem;
+  }
+
+  .sh-stat span {
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1.3;
+  }
+
+  .sh-turn-in {
+    min-height: 44px !important;
+  }
+}
+
+/* class page tabs: on a narrow screen the row scrolls on its own instead of widening the page */
+.tc-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tc-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tc-tabs button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .tc-tabs button {
+    flex: 1 0 auto;
+  }
+}
+
+/* gradebook: turned-in work is graded from its cell */
+.gb-grade {
+  display: flex;
+  margin-top: var(--space-1);
+}
+
+/* admin Classes: room between the numbers and what follows */
+#ac-stats {
+  margin-bottom: var(--space-4);
+}
+
+/* teacher Today: grid gap spaces the cards; the stacked-card margin would push the second one down */
+.th-grid > .content-card {
+  margin-top: 0;
+}
+
+/* the global button rule outranks a single class; the page id puts the link style back on top */
+#student-home .sh-open-link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* teacher Today: the card headings have no bottom margin, so the general "pull the note up" rule
+   made the subtitle overlap them. give each its own line, and the page subtitle room above the cards */
+.th-card > h3 + .section-note {
+  margin: var(--space-1) 0 var(--space-3);
+  line-height: 1.45;
+}
+
+#teacher-dashboard > .page-head {
+  margin-bottom: var(--space-5);
+}

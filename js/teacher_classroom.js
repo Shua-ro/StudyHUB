@@ -528,8 +528,13 @@
       label = (Number.isInteger(w.score) ? w.score : w.score.toFixed(1)) + "/" + Number(w.max_score);
       if (w.penalty_pct > 0) detail = "−" + w.penalty_pct + "% late";
     } else if (w.status === "submitted") {
-      detail = w.is_late ? w.days_late + "d late" : "to grade";
+      detail = w.is_late ? w.days_late + "d late" : "";
     }
+    // turned-in work is graded right here, in the same dialog as the Submissions page
+    var grade = w.status === "submitted"
+      ? '<button type="button" class="btn tc-btn-sm gb-grade" data-tc-grade="' + esc(w.submission_id) +
+        '" aria-label="Grade ' + esc(student.name + "'s " + a.title) + '">Grade</button>'
+      : "";
     var excuse = (w.status === "assigned" || w.status === "missing")
       ? '<button type="button" class="gb-excuse" data-tc-excuse="' + esc(a.task_id + ":" + student.student_id) +
         '" data-tc-name="' + esc(student.name) + '" aria-label="Excuse ' + esc(student.name) + " from " + esc(a.title) + '">Excuse</button>'
@@ -539,7 +544,7 @@
       '<td class="' + cls + '" title="' + esc(student.name + " · " + a.title + ": " + w.status_label) + '">' +
       '<span class="gb-value">' + esc(label) + "</span>" +
       (detail ? '<span class="gb-detail">' + esc(detail) + "</span>" : "") +
-      excuse +
+      grade + excuse +
       "</td>"
     );
   }
@@ -552,7 +557,7 @@
       .then(function (data) {
         if (seq !== gradebookSeq) return;
         var atRisk = data.students.filter(function (s) { return s.at_risk.length; }).length;
-        $("tc-count-gradebook").textContent = atRisk ? String(atRisk) : "";
+        $("tc-count-gradebook").textContent = atRisk ? atRisk + " at risk" : "";
         var head =
           '<div class="tc-panel-head"><div><h3>Gradebook</h3>' +
           '<p class="section-note">Every status here is set by the system: deadlines close on time, unsubmitted work becomes ' +
@@ -569,15 +574,16 @@
             '<span class="gb-col-due">' + (a.closed ? "Closed" : "Due") + " " + esc(dueText(a.due_at) || "—") + "</span></th>";
         }).join("");
         var rows = data.students.map(function (s) {
+          // the percentage and one badge; why they're at risk is in the tooltip and for screen readers
+          var why = s.at_risk.join(" · ");
           var risk = s.at_risk.length
-            ? '<span class="gb-risk" title="' + esc(s.at_risk.join(" · ")) + '">At risk</span>' +
-              '<span class="gb-risk-why">' + esc(s.at_risk.join(" · ")) + "</span>"
+            ? '<span class="gb-risk" title="' + esc(why) + '">At risk</span><span class="sr-only">: ' + esc(why) + "</span>"
             : "";
           return (
             '<tr class="' + (s.at_risk.length ? "gb-row--risk" : "") + '">' +
             '<th scope="row" class="gb-name">' + esc(s.name) + "</th>" +
             '<td class="gb-standing"><strong>' + (s.average == null ? "—" : esc(s.average) + "%") + "</strong>" +
-            (s.missing ? '<span class="gb-detail">' + plural(s.missing, "missing", "missing") + "</span>" : "") + risk + "</td>" +
+            risk + (s.missing ? '<span class="gb-detail">' + plural(s.missing, "missing", "missing") + "</span>" : "") + "</td>" +
             data.assignments.map(function (a) { return gradebookCell(s.work[a.task_id], a, s); }).join("") +
             "</tr>"
           );
@@ -1081,6 +1087,11 @@
         );
       }
 
+      if (el.hasAttribute("data-tc-grade")) {
+        if (window.classroomTasks && window.classroomTasks.grade) window.classroomTasks.grade(Number(el.getAttribute("data-tc-grade")));
+        return;
+      }
+
       if (el.hasAttribute("data-tc-excuse") && c) {
         var parts = el.getAttribute("data-tc-excuse").split(":");
         return confirmDialog(
@@ -1143,6 +1154,12 @@
   }
 
   // other pages (the teacher home) open a class on a given tab: the next visit to this page shows it
+  // a grade saved from the gradebook: redraw it so the cell and the standing update
+  window.addEventListener("studyhub:work-graded", function () {
+    var c = state.openClassId ? findClass(state.openClassId) : null;
+    if (c) renderGradebook(c);
+  });
+
   window.teacherClassroom = {
     preselect: function (classId, tab) {
       state.openClassId = String(classId);

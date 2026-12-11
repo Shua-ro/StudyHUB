@@ -115,6 +115,7 @@
       request(CLASS_API, payload)
         .then(function (data) {
           e.target.reset();
+          $("ac-create-panel").open = false;
           toast("Class created. Code " + data.class_code + ". The teacher was notified.");
           return load();
         })

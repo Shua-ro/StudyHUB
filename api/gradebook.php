@@ -49,6 +49,7 @@ function work_item(array $r): array
         'class_title'   => $r['class_title'] ?? null,
         'due_at'        => $r['due_at'],
         'late_policy'   => $r['late_policy'],
+        'late_penalty_pct' => (int) $r['late_penalty_pct'],
         'status'        => $r['status'],
         'status_label'  => submission_status_label($r['status'], (bool) $r['is_late']),
         'is_late'       => (bool) $r['is_late'],
@@ -66,7 +67,7 @@ function work_item(array $r): array
 
 const WORK_COLUMNS = 'cs.id AS submission_id, cs.status, cs.is_late, cs.days_late, cs.raw_score, cs.penalty_pct,
                       cs.score, cs.feedback, cs.submitted_at, cs.graded_at,
-                      ct.id AS task_id, ct.title, ct.due_at, ct.late_policy, ct.max_score, ct.closed_at,
+                      ct.id AS task_id, ct.title, ct.due_at, ct.late_policy, ct.late_penalty_pct, ct.max_score, ct.closed_at,
                       c.id AS classroom_id, c.title AS class_title';
 
 // classes a teacher runs (admins: every class)

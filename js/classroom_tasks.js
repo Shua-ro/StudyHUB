@@ -1035,6 +1035,8 @@
           .then(function (data) {
             closeModal();
             showNotice(notice, data.message || "Grade saved!", false);
+            // the gradebook (teacher_classroom.js) redraws on this
+            window.dispatchEvent(new CustomEvent("studyhub:work-graded", { detail: { submissionId: Number(submissionId) } }));
             return loadClassroomTasks();
           })
           .catch(function (err) {
@@ -1916,6 +1918,12 @@
     // teacher_classroom.js: the task form's file picker and the files on a task card
     filePicker: createFilePicker,
     attachmentsHtml: attachmentsHtml,
+    // the gradebook's Grade button: the same grade dialog as the Submissions page
+    grade: function (submissionId) {
+      var known = taskState.submissions.some(function (s) { return Number(s.id) === Number(submissionId); });
+      if (known) return handleGradeSubmission(submissionId);
+      loadClassroomTasks().then(function () { handleGradeSubmission(submissionId); });
+    },
     showSubmissions: function (classId) {
       taskState.subClassFilter = classId ? String(classId) : "";
       taskState.subStatusFilter = "";

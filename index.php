@@ -224,21 +224,21 @@ function asset(string $path): string
     >
       <ul>
         <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
-        <li data-view="admin"><a href="#admin-classes"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classes</span></a></li>
+        <li data-view="admin"><a href="#admin-classes"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classes</span></a></li>
         <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span><b class="nav-count" id="nav-reset-count" aria-hidden="true" hidden></b><i class="sr-only" id="nav-reset-count-text"></i></a></li>
         <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
         <li data-view="admin"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="admin"><a href="#admin-settings"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>Settings</span></a></li>
         <li data-view="admin" class="nav-desktop-only"><a href="#system-checks"><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg><span>System checks</span></a></li>
         <li data-view="teacher"><a href="#teacher-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a></li>
+        <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classroom</span></a></li>
         <li data-view="student">
           <a href="#dashboard" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a>
         </li>
-        <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
+        <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classroom</span></a></li>
         <li data-view="student" class="nav-group-label" aria-hidden="true">My tools</li>
         <li data-view="teacher"><a href="#teacher-students"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Students</span></a></li>
         <li data-view="teacher"><a href="#teacher-submissions"><svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg><span>Submissions</span></a></li>
-        <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
         <li data-view="teacher" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>My tasks</span></a></li>
         <li data-view="student"><a href="#schedules"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg><span>Schedules</span></a></li>
@@ -364,23 +364,30 @@ function asset(string $path): string
           <article class="stat-card"><h3>Students at risk</h3><strong id="ac-stat-risk">—</strong></article>
         </div>
 
-        <section class="content-card" aria-labelledby="ac-create-title">
-          <h3 id="ac-create-title">Set up a class</h3>
-          <form id="ac-create-form" class="tc-form-grid" novalidate>
-            <div class="tc-field tc-field--full"><label for="ac-title">Class name</label>
-              <input id="ac-title" name="title" maxlength="150" required placeholder="e.g. Web Systems and Technologies" /></div>
-            <div class="tc-field"><label for="ac-subject">Subject code</label>
-              <input id="ac-subject" name="subject" maxlength="100" placeholder="e.g. IT 312" /></div>
-            <div class="tc-field"><label for="ac-section">Section</label>
-              <input id="ac-section" name="section" maxlength="60" placeholder="e.g. BSIT 3-A" /></div>
-            <div class="tc-field"><label for="ac-term">Term</label>
-              <input id="ac-term" name="term" maxlength="40" placeholder="e.g. 2nd Sem 2026-2027" /></div>
-            <div class="tc-field"><label for="ac-teacher">Teacher</label>
-              <select id="ac-teacher" name="teacher_id" required></select></div>
-            <p class="form-message is-error tc-field--full" role="alert" hidden></p>
-            <div class="tc-form-actions"><button type="submit" class="btn btn-primary">Create class</button></div>
-          </form>
-        </section>
+        <details id="ac-create-panel" class="task-form-panel">
+          <summary class="btn btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+            Set up a class
+          </summary>
+          <section class="content-card" aria-labelledby="ac-create-title">
+            <h3 id="ac-create-title" class="sr-only">Set up a class</h3>
+            <form id="ac-create-form" class="tc-form-grid" novalidate>
+              <div class="tc-field tc-field--full"><label for="ac-title">Class name</label>
+                <input id="ac-title" name="title" maxlength="150" required placeholder="e.g. Web Systems and Technologies" /></div>
+              <div class="tc-field"><label for="ac-subject">Subject code</label>
+                <input id="ac-subject" name="subject" maxlength="100" placeholder="e.g. IT 312" /></div>
+              <div class="tc-field"><label for="ac-section">Section</label>
+                <input id="ac-section" name="section" maxlength="60" placeholder="e.g. BSIT 3-A" /></div>
+              <div class="tc-field"><label for="ac-term">Term</label>
+                <input id="ac-term" name="term" maxlength="40" placeholder="e.g. 2nd Sem 2026-2027" /></div>
+              <div class="tc-field"><label for="ac-teacher">Teacher</label>
+                <select id="ac-teacher" name="teacher_id" required></select></div>
+              <p class="form-message is-error tc-field--full" role="alert" hidden></p>
+              <div class="tc-form-actions"><button type="submit" class="btn btn-primary">Create class</button></div>
+            </form>
+          </section>
+
+        </details>
 
         <section class="content-card" aria-labelledby="ac-list-title">
           <h3 id="ac-list-title">All classes</h3>
@@ -829,8 +836,12 @@ function asset(string $path): string
         aria-labelledby="teacher-dashboard-title"
         hidden
       >
-        <h2 id="teacher-dashboard-title">Today</h2>
-        <p class="page-sub">What your classes need from you. Deadlines close and missing work is marked automatically.</p>
+        <header class="page-head">
+          <div>
+            <h2 id="teacher-dashboard-title">Today</h2>
+            <p class="page-sub">What your classes need from you. Deadlines close and missing work is marked automatically.</p>
+          </div>
+        </header>
         <div class="announcements" aria-label="Announcements"></div>
         <div class="th-grid" id="teacher-home" aria-busy="true">
           <section class="content-card th-card" aria-labelledby="th-grading-title">
@@ -1068,7 +1079,7 @@ function asset(string $path): string
             <h3 id="dash-study-title" class="card-title">Study today</h3>
             <p id="dash-study-summary" class="card-sub">0 minutes · 0 focus sessions</p>
           </div>
-          <button type="button" id="dash-start-focus" class="btn btn-primary">
+          <button type="button" id="dash-start-focus" class="btn">
             <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
             Start focus
           </button>

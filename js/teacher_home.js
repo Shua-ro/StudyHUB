@@ -42,7 +42,16 @@
     if (link) link.click();
   }
 
+  // a second line under a name. the full text is in the tooltip in case a narrow card cuts it
+  function note(parts) {
+    var text = parts.filter(Boolean).join(" · ");
+    return '<span class="section-note" title="' + esc(text) + '">' + esc(text) + "</span>";
+  }
+
   function render(data) {
+    // the class name only helps when there is more than one class
+    var manyClasses = (data.classes || []).length > 1;
+    var cls = function (title) { return manyClasses ? title : ""; };
     var grading = data.needs_grading || [];
     $("th-grading-count").textContent = grading.length ? String(grading.length) : "";
     $("th-grading").innerHTML = grading.length
@@ -50,7 +59,7 @@
           return (
             '<li class="th-item">' +
             '<div class="th-item-main"><strong>' + esc(w.student_name) + "</strong>" +
-            '<span class="section-note">' + esc(w.title) + " · " + esc(w.class_title) + "</span></div>" +
+            note([w.title, cls(w.class_title)]) + "</div>" +
             (w.is_late ? '<span class="th-tag th-tag--late">' + esc(w.days_late) + "d late</span>" : '<span class="th-tag">On time</span>') +
             '<button type="button" class="btn tc-btn-sm" data-th-grade="' + esc(w.classroom_id) + '">Grade</button>' +
             "</li>"
@@ -66,7 +75,7 @@
           return (
             '<li class="th-item th-item--risk">' +
             '<div class="th-item-main"><strong>' + esc(s.name) + "</strong>" +
-            '<span class="section-note">' + esc(s.class_title) + " · " + esc(s.at_risk.join(" · ")) + "</span></div>" +
+            note([cls(s.class_title)].concat(s.at_risk)) + "</div>" +
             '<span class="th-avg">' + (s.average == null ? "—" : esc(s.average) + "%") + "</span>" +
             '<button type="button" class="btn tc-btn-sm" data-th-gradebook="' + esc(s.classroom_id) + '">Gradebook</button>' +
             "</li>"
@@ -81,8 +90,7 @@
           return (
             '<li class="th-item">' +
             '<div class="th-item-main"><strong>' + esc(u.title) + "</strong>" +
-            '<span class="section-note">' + esc(u.class_title) + " · due " + esc(when(u.due_at)) +
-            (u.due_at ? " · " + esc(timeLeft(u.due_at)) : "") + "</span></div>" +
+            note([cls(u.class_title), "Due " + when(u.due_at), u.due_at ? timeLeft(u.due_at) : ""]) + "</div>" +
             '<div class="th-progress" aria-label="' + u.turned_in + " of " + u.students + ' turned in">' +
             '<span class="th-progress-text">' + u.turned_in + "/" + u.students + " turned in</span>" +
             '<span class="tc-progress-track"><span style="width:' + pct + '%"></span></span></div>' +
