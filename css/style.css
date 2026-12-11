@@ -6357,3 +6357,23 @@ body:has(#assistant) #app {
 .ac-table select {
   max-width: 220px;
 }
+
+/* My tasks: the add form folds away under its button */
+.task-form-panel {
+  margin-block: 0 1.25rem;
+}
+
+.task-form-panel > summary {
+  display: inline-flex;
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+}
+
+.task-form-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.task-form-panel[open] > summary {
+  margin-bottom: 1rem;
+}

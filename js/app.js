@@ -3703,11 +3703,13 @@ if (userMenu) {
   });
 }
 
-// header Add task -> dashboard form
+// header Add task -> the folded form on My tasks
 document.querySelector("#add-task-btn")?.addEventListener("click", () => {
-  goToSection("dashboard");
+  goToSection("tasks");
   const form = document.querySelector("#task-form");
   if (!form) return;
+  const panel = document.querySelector("#task-form-panel");
+  if (panel) panel.open = true;
   form.scrollIntoView({ behavior: "smooth", block: "start" });
   document.querySelector("#task-title")?.focus({ preventScroll: true });
 });
