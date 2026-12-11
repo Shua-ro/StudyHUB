@@ -189,14 +189,6 @@ function asset(string $path): string
             <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>
             Files
           </a>
-          <a href="#teacher-feedback" class="user-menu-item nav-phone-only" data-go="teacher-feedback" data-view="teacher">
-            <svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>
-            Feedback &amp; Grades
-          </a>
-          <a href="#teacher-analytics" class="user-menu-item nav-phone-only" data-go="teacher-analytics" data-view="teacher">
-            <svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg>
-            Class Analytics
-          </a>
           <a href="#system-checks" class="user-menu-item nav-phone-only" data-go="system-checks" data-view="admin">
             <svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg>
             System checks
@@ -232,25 +224,25 @@ function asset(string $path): string
     >
       <ul>
         <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
+        <li data-view="admin"><a href="#admin-classes"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classes</span></a></li>
         <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span><b class="nav-count" id="nav-reset-count" aria-hidden="true" hidden></b><i class="sr-only" id="nav-reset-count-text"></i></a></li>
         <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
         <li data-view="admin"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
         <li data-view="admin"><a href="#admin-settings"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>Settings</span></a></li>
         <li data-view="admin" class="nav-desktop-only"><a href="#system-checks"><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg><span>System checks</span></a></li>
-        <li data-view="teacher"><a href="#teacher-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
+        <li data-view="teacher"><a href="#teacher-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a></li>
         <li data-view="student">
-          <a href="#dashboard" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a>
+          <a href="#dashboard" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a>
         </li>
+        <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
+        <li data-view="student" class="nav-group-label" aria-hidden="true">My tools</li>
         <li data-view="teacher"><a href="#teacher-students"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Students</span></a></li>
         <li data-view="teacher"><a href="#teacher-submissions"><svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg><span>Submissions</span></a></li>
-        <li data-view="teacher" class="nav-desktop-only"><a href="#teacher-feedback"><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg><span>Feedback &amp; Grades</span></a></li>
-        <li data-view="teacher" class="nav-desktop-only"><a href="#teacher-analytics"><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg><span>Class Analytics</span></a></li>
         <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
         <li data-view="teacher" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
-        <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>Tasks</span></a></li>
+        <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>My tasks</span></a></li>
         <li data-view="student"><a href="#schedules"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg><span>Schedules</span></a></li>
         <li data-view="student"><a href="#notes"><svg class="icon" aria-hidden="true"><use href="#i-note" /></svg><span>Notes</span></a></li>
-        <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Classroom</span></a></li>
         <li data-view="student" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
       </ul>
     </nav>
@@ -347,6 +339,70 @@ function asset(string $path): string
         </div>
       </section>
 
+      <!-- admin: classes (admin_classes.js). admins set classes up and assign the teacher;
+           the numbers come from the class rules via api/gradebook.php?view=admin -->
+      <section
+        id="admin-classes"
+        data-view="admin"
+        aria-labelledby="admin-classes-title"
+        hidden
+      >
+        <header class="page-head">
+          <div>
+            <h2 id="admin-classes-title">Classes</h2>
+            <p class="page-sub">Set up classes and assign their teacher. Deadlines, Missing work and at-risk flags update on their own.</p>
+          </div>
+          <button type="button" id="ac-sweep-btn" class="btn">Run deadline check now</button>
+        </header>
+        <p id="ac-sweep-result" class="section-note" role="status" aria-live="polite"></p>
+
+        <div class="admin-stats" id="ac-stats">
+          <article class="stat-card"><h3>Classes</h3><strong id="ac-stat-classes">—</strong></article>
+          <article class="stat-card"><h3>Students enrolled</h3><strong id="ac-stat-students">—</strong></article>
+          <article class="stat-card"><h3>On-time rate</h3><strong id="ac-stat-ontime">—</strong></article>
+          <article class="stat-card"><h3>Missing work</h3><strong id="ac-stat-missing">—</strong></article>
+          <article class="stat-card"><h3>Students at risk</h3><strong id="ac-stat-risk">—</strong></article>
+        </div>
+
+        <section class="content-card" aria-labelledby="ac-create-title">
+          <h3 id="ac-create-title">Set up a class</h3>
+          <form id="ac-create-form" class="tc-form-grid" novalidate>
+            <div class="tc-field tc-field--full"><label for="ac-title">Class name</label>
+              <input id="ac-title" name="title" maxlength="150" required placeholder="e.g. Web Systems and Technologies" /></div>
+            <div class="tc-field"><label for="ac-subject">Subject code</label>
+              <input id="ac-subject" name="subject" maxlength="100" placeholder="e.g. IT 312" /></div>
+            <div class="tc-field"><label for="ac-section">Section</label>
+              <input id="ac-section" name="section" maxlength="60" placeholder="e.g. BSIT 3-A" /></div>
+            <div class="tc-field"><label for="ac-term">Term</label>
+              <input id="ac-term" name="term" maxlength="40" placeholder="e.g. 2nd Sem 2026-2027" /></div>
+            <div class="tc-field"><label for="ac-teacher">Teacher</label>
+              <select id="ac-teacher" name="teacher_id" required></select></div>
+            <p class="form-message is-error tc-field--full" role="alert" hidden></p>
+            <div class="tc-form-actions"><button type="submit" class="btn btn-primary">Create class</button></div>
+          </form>
+        </section>
+
+        <section class="content-card" aria-labelledby="ac-list-title">
+          <h3 id="ac-list-title">All classes</h3>
+          <div class="table-wrapper">
+            <table class="stack-sm ac-table">
+              <thead>
+                <tr>
+                  <th scope="col">Class</th>
+                  <th scope="col">Teacher</th>
+                  <th scope="col">Students</th>
+                  <th scope="col">Assignments</th>
+                  <th scope="col">On time</th>
+                  <th scope="col">Missing</th>
+                  <th scope="col">At risk</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="ac-rows"><tr><td colspan="8" class="section-note">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
       <section
         id="users"
         data-view="admin"
@@ -773,33 +829,25 @@ function asset(string $path): string
         aria-labelledby="teacher-dashboard-title"
         hidden
       >
-        <h2 id="teacher-dashboard-title">Teacher Dashboard</h2>
+        <h2 id="teacher-dashboard-title">Today</h2>
+        <p class="page-sub">What your classes need from you. Deadlines close and missing work is marked automatically.</p>
         <div class="announcements" aria-label="Announcements"></div>
-        <div class="content-card">
-          <h3>Welcome, Teacher!</h3>
-          <p class="section-note">Manage your classes and follow student progress at a glance.</p>
-        </div>
-        <div class="teacher-kpis">
-          <article class="metric-card" data-tone="info">
-            <h3>Students</h3>
-            <strong id="teacher-total-students">0</strong>
-          </article>
-          <article class="metric-card" data-tone="warning">
-            <h3>Active assignments</h3>
-            <strong id="teacher-active-assignments">0</strong>
-          </article>
-          <article class="metric-card" data-tone="success">
-            <h3>Submissions</h3>
-            <strong id="teacher-total-submissions">0</strong>
-          </article>
-          <article class="metric-card" data-tone="purple">
-            <h3>Pending review</h3>
-            <strong id="teacher-pending-reviews">0</strong>
-          </article>
-        </div>
-        <div class="content-card">
-          <h3>Recent submissions</h3>
-          <div id="teacher-recent-submissions"></div>
+        <div class="th-grid" id="teacher-home" aria-busy="true">
+          <section class="content-card th-card" aria-labelledby="th-grading-title">
+            <h3 id="th-grading-title">Needs grading <span class="th-count" id="th-grading-count"></span></h3>
+            <p class="section-note">Work students turned in, oldest first.</p>
+            <div id="th-grading"></div>
+          </section>
+          <section class="content-card th-card" aria-labelledby="th-risk-title">
+            <h3 id="th-risk-title">Students at risk <span class="th-count th-count--danger" id="th-risk-count"></span></h3>
+            <p class="section-note">Flagged by the rules: 2 or more missing, or an average below 75%.</p>
+            <div id="th-risk"></div>
+          </section>
+          <section class="content-card th-card th-card--wide" aria-labelledby="th-upcoming-title">
+            <h3 id="th-upcoming-title">Upcoming deadlines</h3>
+            <p class="section-note">When a deadline passes, anyone who hasn't turned work in is marked Missing.</p>
+            <div id="th-upcoming"></div>
+          </section>
         </div>
       </section>
       <section id="teacher-students" data-view="teacher" hidden>
@@ -890,11 +938,8 @@ function asset(string $path): string
           <div class="classroom-heading">
             <div>
               <h2 id="tc-title">Classroom</h2>
-              <p class="section-note">Open a class to post updates, assign work and see who joined.</p>
+              <p class="section-note">Classes your admin assigned to you. Open one to post updates, assign work and see the gradebook.</p>
             </div>
-            <button type="button" class="btn-primary" id="tc-create-btn">
-              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>Create class
-            </button>
           </div>
 
           <div class="tc-toolbar" role="search">
@@ -925,11 +970,13 @@ function asset(string $path): string
             <button type="button" role="tab" id="tc-tab-stream" aria-controls="tc-panel-stream" aria-selected="true" data-tc-tab="stream">Stream</button>
             <button type="button" role="tab" id="tc-tab-classwork" aria-controls="tc-panel-classwork" aria-selected="false" tabindex="-1" data-tc-tab="classwork">Classwork <span class="tc-tab-count" id="tc-count-classwork"></span></button>
             <button type="button" role="tab" id="tc-tab-people" aria-controls="tc-panel-people" aria-selected="false" tabindex="-1" data-tc-tab="people">People <span class="tc-tab-count" id="tc-count-people"></span></button>
+            <button type="button" role="tab" id="tc-tab-gradebook" aria-controls="tc-panel-gradebook" aria-selected="false" tabindex="-1" data-tc-tab="gradebook">Gradebook <span class="tc-tab-count tc-tab-count--danger" id="tc-count-gradebook"></span></button>
           </div>
 
           <div id="tc-panel-stream" class="tc-panel" role="tabpanel" aria-labelledby="tc-tab-stream" tabindex="0"></div>
           <div id="tc-panel-classwork" class="tc-panel" role="tabpanel" aria-labelledby="tc-tab-classwork" tabindex="0" hidden></div>
           <div id="tc-panel-people" class="tc-panel" role="tabpanel" aria-labelledby="tc-tab-people" tabindex="0" hidden></div>
+          <div id="tc-panel-gradebook" class="tc-panel" role="tabpanel" aria-labelledby="tc-tab-gradebook" tabindex="0" hidden></div>
         </div>
 
         <!-- create/edit class + delete confirms -->
@@ -1006,101 +1053,15 @@ function asset(string $path): string
 
         <div class="announcements dashboard-wide" aria-label="Announcements"></div>
 
-        <!-- next up (renderNextUp) -->
-        <section id="next-up" class="card dashboard-wide" aria-labelledby="next-up-title">
-          <h3 id="next-up-title" class="card-title">Next up</h3>
-          <ol id="next-up-list" class="next-up-list"></ol>
-          <a href="#tasks" class="text-link" data-go="tasks">See all tasks</a>
-        </section>
-
-        <!-- unit 3 summary, filled from JS -->
-        <section id="dash-priority" class="dashboard-metric stat-card">
-          <span class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#i-list" /></svg></span>
-          <h3>Total tasks</h3>
-          <strong id="summary-total">0</strong>
-        </section>
-
-        <section id="dash-tomorrow" class="dashboard-metric stat-card">
-          <span class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#i-check-circle" /></svg></span>
-          <h3>Finished</h3>
-          <strong id="summary-completed">0</strong>
-        </section>
-
-        <section id="dash-notes" class="dashboard-metric stat-card">
-          <span class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#i-calendar" /></svg></span>
-          <h3>Upcoming</h3>
-          <strong id="summary-upcoming">0 due within 7 days</strong>
-        </section>
-
-        <section id="dash-top-priority" class="dashboard-metric stat-card">
-          <span class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#i-flag" /></svg></span>
-          <h3>Top priority</h3>
-          <strong id="summary-priority" class="clamp-2">No pending tasks</strong>
-        </section>
-
-        <section id="dash-focus" class="dashboard-metric stat-card">
-          <span class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#i-hourglass" /></svg></span>
-          <h3>Estimated study time</h3>
-          <strong id="summary-study-time">0.0 hours</strong>
-        </section>
-
-        <!-- unit 9: live metrics (renderMetrics) -->
-        <section
-          id="system-metrics"
-          class="card dashboard-wide"
-          aria-labelledby="system-metrics-title"
-        >
-          <div class="metrics-header">
-            <h3 id="system-metrics-title" class="card-title">Metrics</h3>
+        <!-- class work, decided by the rules on the server (student_home.js, api/gradebook.php) -->
+        <div class="dashboard-wide" id="student-home" aria-busy="true">
+          <div class="sh-summary" aria-live="polite">
+            <div class="sh-stat"><strong id="sh-due-count">–</strong><span>Due soon</span></div>
+            <div class="sh-stat sh-stat--danger"><strong id="sh-missing-count">–</strong><span>Missing</span></div>
+            <div class="sh-stat sh-stat--brand"><strong id="sh-returned-count">–</strong><span>Returned with a grade</span></div>
           </div>
-
-          <div class="metrics-kpi-grid">
-            <article class="metric-card" data-tone="success">
-              <h4><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg>Completion Rate</h4>
-              <strong id="metric-completion-rate">0%</strong>
-              <div class="metric-meter" aria-hidden="true">
-                <span id="metric-completion-meter"></span>
-              </div>
-              <small>Finished vs total tasks</small>
-            </article>
-            <article class="metric-card" data-tone="neutral">
-              <h4><svg class="icon" aria-hidden="true"><use href="#i-chart" /></svg>Average Study Time</h4>
-              <strong id="metric-avg-time">0 min</strong>
-              <small>Per active/pending task</small>
-            </article>
-            <article class="metric-card" data-tone="danger">
-              <h4><svg class="icon" aria-hidden="true"><use href="#i-alert" /></svg>Overdue Rate</h4>
-              <strong id="metric-overdue-rate">0%</strong>
-              <div class="metric-meter" aria-hidden="true">
-                <span id="metric-overdue-meter"></span>
-              </div>
-              <small>Past due pending items</small>
-            </article>
-            <article class="metric-card" data-tone="neutral">
-              <h4><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>In Progress</h4>
-              <strong id="metric-in-progress-count">0</strong>
-              <small>Tasks being worked on now</small>
-            </article>
-          </div>
-
-          <div class="visual-breakdown-container">
-            <div class="breakdown-panel">
-              <h4>Status Distribution</h4>
-              <div
-                id="status-distribution-bars"
-                class="distribution-bars"
-              ></div>
-            </div>
-
-            <div class="breakdown-panel">
-              <h4>Priority Distribution</h4>
-              <div
-                id="priority-distribution-bars"
-                class="distribution-bars"
-              ></div>
-            </div>
-          </div>
-        </section>
+          <div id="sh-classes" class="sh-classes"></div>
+        </div>
 
         <section id="dash-study" class="card study-card dashboard-wide" aria-labelledby="dash-study-title">
           <div>
@@ -2197,6 +2158,9 @@ function asset(string $path): string
     <script src="<?= asset('js/classroom.js') ?>" defer></script>
     <script src="<?= asset('js/teacher_classroom.js') ?>" defer></script>
     <script src="<?= asset('js/classroom_tasks.js') ?>" defer></script>
+    <script src="<?= asset('js/teacher_home.js') ?>" defer></script>
+    <script src="<?= asset('js/student_home.js') ?>" defer></script>
+    <script src="<?= asset('js/admin_classes.js') ?>" defer></script>
     <script src="<?= asset('js/pomodoro.js') ?>" defer></script>
     <script src="<?= asset('js/files.js') ?>" defer></script>
     <script src="<?= asset('js/profile_photo.js') ?>" defer></script>

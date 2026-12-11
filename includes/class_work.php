@@ -1,0 +1,178 @@
+<?php
+// ---------- class work: the database side of the assignment rules ----------
+// keeps one classroom_submissions row per (assignment, enrolled student) from the moment
+// work is assigned, so "Assigned" and "Missing" are real states the system can see and act on.
+// the decisions themselves (late, penalty, standing, at risk) are in includes/assignment_rules.php.
+
+require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/assignment_rules.php';
+
+const CLASS_RULES_SCHEMA_VERSION = '1';
+
+// the database's clock. every deadline comparison uses this, never PHP's time()
+function db_now($conn): string
+{
+    return (string) mysqli_fetch_row(mysqli_query($conn, 'SELECT NOW()'))[0];
+}
+
+function class_rules_column_exists($conn, string $table, string $column): bool
+{
+    $result = mysqli_query($conn,
+        "SHOW COLUMNS FROM `$table` LIKE '" . mysqli_real_escape_string($conn, $column) . "'");
+    return mysqli_num_rows($result) > 0;
+}
+
+// brings an older database up to the class-rules schema (see db/migrate_class_rules.sql,
+// which does the same for a manual import). runs once, then remembers it in app_settings.
+function ensure_class_rules_schema($conn): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+
+    $row = mysqli_fetch_row(mysqli_query($conn,
+        "SELECT setting_value FROM app_settings WHERE setting_key = 'schema_class_rules'"));
+    if ($row && $row[0] === CLASS_RULES_SCHEMA_VERSION) {
+        return;
+    }
+
+    $add = [
+        ['classroom_tasks', 'due_at',           'DATETIME NULL AFTER due_date'],
+        ['classroom_tasks', 'late_policy',      "ENUM('accept','penalty','reject') NOT NULL DEFAULT 'penalty' AFTER due_at"],
+        ['classroom_tasks', 'late_penalty_pct', 'TINYINT UNSIGNED NOT NULL DEFAULT 10 AFTER late_policy'],
+        ['classroom_tasks', 'closed_at',        'DATETIME NULL AFTER late_penalty_pct'],
+        ['classroom_submissions', 'is_late',     'TINYINT(1) NOT NULL DEFAULT 0 AFTER status'],
+        ['classroom_submissions', 'days_late',   'SMALLINT UNSIGNED NOT NULL DEFAULT 0 AFTER is_late'],
+        ['classroom_submissions', 'raw_score',   'DECIMAL(6,2) NULL AFTER days_late'],
+        ['classroom_submissions', 'penalty_pct', 'DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER raw_score'],
+        ['classrooms', 'term',       'VARCHAR(40) NULL AFTER section'],
+        ['classrooms', 'created_by', 'BIGINT UNSIGNED NULL AFTER term'],
+    ];
+    foreach ($add as [$table, $column, $definition]) {
+        if (!class_rules_column_exists($conn, $table, $column)) {
+            mysqli_query($conn, "ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+        }
+    }
+
+    // every state a piece of work can be in; work that hasn't been turned in has no text or time yet
+    mysqli_query($conn,
+        "ALTER TABLE classroom_submissions
+           MODIFY status ENUM('assigned','submitted','graded','missing','excused') NOT NULL DEFAULT 'assigned',
+           MODIFY submission_text TEXT NULL,
+           MODIFY submitted_at DATETIME NULL DEFAULT NULL");
+
+    $has = mysqli_query($conn, "SHOW INDEX FROM classroom_tasks WHERE Key_name = 'idx_ctasks_open_due'");
+    if (mysqli_num_rows($has) === 0) {
+        mysqli_query($conn, 'ALTER TABLE classroom_tasks ADD KEY idx_ctasks_open_due (closed_at, due_at)');
+    }
+
+    // old deadlines were whole days: they end at the last second of that day
+    mysqli_query($conn,
+        "UPDATE classroom_tasks SET due_at = TIMESTAMP(due_date, '23:59:59')
+         WHERE due_at IS NULL AND due_date IS NOT NULL");
+    // grades given before penalties existed: what the teacher typed is the raw score too
+    mysqli_query($conn,
+        "UPDATE classroom_submissions SET raw_score = score
+         WHERE status = 'graded' AND raw_score IS NULL AND score IS NOT NULL");
+
+    // everyone enrolled gets a row for every assignment (the sweep marks past-due ones missing)
+    mysqli_query($conn,
+        "INSERT IGNORE INTO classroom_submissions (task_id, student_id, status)
+         SELECT ct.id, cm.student_id, 'assigned'
+         FROM classroom_tasks ct
+         INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id");
+
+    // class work no longer lives in students' personal task lists
+    mysqli_query($conn, 'DELETE FROM tasks WHERE classroom_assignment_id IS NOT NULL');
+
+    mysqli_query($conn,
+        "INSERT INTO app_settings (setting_key, setting_value) VALUES ('schema_class_rules', '" . CLASS_RULES_SCHEMA_VERSION . "')
+         ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+}
+
+// a new assignment: every enrolled student has it as 'assigned'
+function create_assignment_rows($conn, int $taskId): void
+{
+    $stmt = mysqli_prepare($conn,
+        "INSERT IGNORE INTO classroom_submissions (task_id, student_id, status)
+         SELECT ct.id, cm.student_id, 'assigned'
+         FROM classroom_tasks ct
+         INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id
+         WHERE ct.id = ?");
+    mysqli_stmt_bind_param($stmt, 'i', $taskId);
+    mysqli_stmt_execute($stmt);
+}
+
+// a student joined: open assignments are theirs to do, ones already past due are excused
+// (they weren't in the class when that work was due)
+function create_rows_for_new_member($conn, int $classroomId, int $studentId): void
+{
+    ensure_class_rules_schema($conn);
+    $stmt = mysqli_prepare($conn,
+        "INSERT IGNORE INTO classroom_submissions (task_id, student_id, status)
+         SELECT ct.id, ?,
+                IF(ct.closed_at IS NOT NULL OR (ct.due_at IS NOT NULL AND ct.due_at < NOW()), 'excused', 'assigned')
+         FROM classroom_tasks ct
+         WHERE ct.classroom_id = ?");
+    mysqli_stmt_bind_param($stmt, 'ii', $studentId, $classroomId);
+    mysqli_stmt_execute($stmt);
+}
+
+// the teacher moved a deadline. a later deadline reopens the assignment: work the sweep
+// marked missing goes back to assigned, and the sweep closes it again at the new time
+function reopen_if_deadline_extended($conn, int $taskId, ?string $newDueAt): bool
+{
+    if ($newDueAt !== null && $newDueAt <= db_now($conn)) {
+        return false;
+    }
+    $stmt = mysqli_prepare($conn,
+        'UPDATE classroom_tasks SET closed_at = NULL WHERE id = ? AND closed_at IS NOT NULL');
+    mysqli_stmt_bind_param($stmt, 'i', $taskId);
+    mysqli_stmt_execute($stmt);
+    if (mysqli_stmt_affected_rows($stmt) === 0) {
+        return false;
+    }
+    $stmt = mysqli_prepare($conn,
+        "UPDATE classroom_submissions SET status = 'assigned' WHERE task_id = ? AND status = 'missing'");
+    mysqli_stmt_bind_param($stmt, 'i', $taskId);
+    mysqli_stmt_execute($stmt);
+    return true;
+}
+
+// every enrolled student's standing in one class, keyed by student id:
+//   name, average, graded, missing, late, pending, at_risk (list of reasons)
+function class_standings($conn, int $classroomId): array
+{
+    $stmt = mysqli_prepare($conn,
+        'SELECT cm.student_id, u.display_name AS name,
+                cs.status, cs.score, cs.is_late, ct.max_score
+         FROM classroom_members cm
+         INNER JOIN users u ON u.id = cm.student_id
+         LEFT JOIN classroom_tasks ct ON ct.classroom_id = cm.classroom_id
+         LEFT JOIN classroom_submissions cs ON cs.task_id = ct.id AND cs.student_id = cm.student_id
+         WHERE cm.classroom_id = ?
+         ORDER BY u.display_name');
+    mysqli_stmt_bind_param($stmt, 'i', $classroomId);
+    mysqli_stmt_execute($stmt);
+
+    $rowsByStudent = [];
+    $names = [];
+    foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $row) {
+        $id = (int) $row['student_id'];
+        $names[$id] = $row['name'];
+        $rowsByStudent[$id] = $rowsByStudent[$id] ?? [];
+        if ($row['status'] !== null) {
+            $rowsByStudent[$id][] = $row;
+        }
+    }
+
+    $standings = [];
+    foreach ($rowsByStudent as $id => $rows) {
+        $standing = standing_from_rows($rows);
+        $standings[$id] = ['student_id' => $id, 'name' => $names[$id]] + $standing
+            + ['at_risk' => at_risk_reasons($standing)];
+    }
+    return $standings;
+}

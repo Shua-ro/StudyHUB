@@ -1,0 +1,67 @@
+# Demo script (about 8 minutes)
+
+**The one-line answer to "what does this system do?":**
+StudyHub runs class assignments from posting to grading, enforces deadlines and late rules on
+its own, and warns teachers about students falling behind.
+
+## Before you start
+
+1. Start Apache and MySQL in XAMPP.
+2. Run the seed **about 5 minutes before you present**. Lab 3's deadline is 2 minutes after you run it:
+   ```
+   C:\xampp\php\php.exe C:\xampp\htdocs\StudyHUB\jobs\seed_demo.php
+   ```
+   If the deadline passes before you reach step 4, run the seed again.
+3. Open three browser windows (or a normal and a private window) so you can switch roles quickly.
+   Demo accounts and the password are at the top of `jobs/seed_demo.php`.
+
+## 1. Admin sets up the class (1 min), demo.admin
+
+- **Classes** page: classes, enrolled students, on-time rate, missing work, students at risk.
+- Show the "Set up a class" form: the admin picks the teacher. Teachers can't create classes.
+- Point at the row for *Web Systems and Technologies*.
+
+## 2. Teacher's day (2 min), demo.teacher
+
+- **Today**: three things only. *Needs grading*, *Students at risk* (with the reason), *Upcoming deadlines*.
+- Open the class's **Gradebook**: students down the side, assignments across, each cell colored
+  by status. Carlo's Lab 1 shows "−20% late": he was 2 days late and the system took it off.
+- **Classwork → Assign task**: point at the deadline time, the late rule (accept / penalty / don't
+  accept) and the penalty per day. "The teacher sets the rule once. The system enforces it."
+
+## 3. Student's view (1 min), demo.eli
+
+- **Today**: standing, Due soon, Missing, Returned. No status buttons; the student can't mark
+  anything done.
+- Lab 3 is "Due soon". Eli hasn't turned it in.
+
+## 4. The deadline passes (2 min). This is the key moment
+
+- Say: *"Nobody is going to click anything. Watch what happens when the deadline passes."*
+- When Lab 3's time passes, refresh any page (or press **Run deadline check now** as admin).
+- Eli's home: Lab 3 moved to **Missing**, standing dropped, and the **at-risk** warning appeared.
+  Notifications: "Missing: Lab 3" and "You are at risk".
+- Teacher's home: Eli is now in **Students at risk**, and there's a notification "Deadline passed:
+  2 turned in, 3 missing".
+- Admin's Classes page: missing and at-risk counts went up.
+
+## 5. Late work and grading (1 min)
+
+- As a student whose Lab 3 is Missing: Classroom shows "You can still turn this in, but it will
+  lose 10% per day". Turn it in.
+- As the teacher, grade it 90: the dialog shows "Final score: 81 (90 − 10% late penalty)".
+
+## 6. Architecture (1 min)
+
+Show `docs/ARCHITECTURE.md`: the rules in one tested file, the sweep with three triggers
+(scheduler, page visits, admin button), one row per student per assignment, and statuses that
+only events and rules can set. Run `php tests/rules_test.php` if asked how you know the rules work.
+
+## Likely questions
+
+- **"Why can't the student mark work done?"** Because the system decides it: turned in, late, or
+  missing at the deadline. Students only have a checkbox on their personal to-do list, under *My tools*.
+- **"What if the server is off at the deadline?"** The sweep catches up on the next run, from
+  the scheduler, a page visit or the button, and the student is still marked Missing.
+- **"What if a student joins late?"** Work that's still open is Assigned to them. Work that was
+  already past due is Excused, so it doesn't count against them.

@@ -2,7 +2,9 @@
 // classes: create/list/search/edit/delete, join by code, class posts.
 // class tasks + submissions are in classroom_tasks.php
 //   GET  ?q=word   search
-//   POST action = join_class | create_class | update_class | delete_class | create_post | delete_post
+//   POST action = join_class | create_class | assign_teacher | update_class | delete_class | create_post | delete_post
+// an admin sets classes up (create, assign the teacher, delete: permission classes.manage);
+// the assigned teacher runs the class (edit its details, post, assign work)
 ob_start();
 ini_set('display_errors', '0');
 
@@ -10,7 +12,7 @@ require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/submission_files.php';
 require __DIR__ . '/../includes/notifications.php';
-require_once __DIR__ . '/../includes/tasks.php';
+require_once __DIR__ . '/../includes/class_work.php';   // assignment rows for students who join
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -38,6 +40,16 @@ function write_audit($conn, $userId, $action, $entityType, $entityId, $details =
     } catch (Throwable $e) {
         // don't care if the audit log fails
     }
+}
+
+// an active teacher account by id, or null
+function active_teacher($conn, int $id): ?array
+{
+    $stmt = mysqli_prepare($conn,
+        "SELECT id, display_name FROM users WHERE id = ? AND role = 'teacher' AND status = 'active'");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt)) ?: null;
 }
 
 function generate_class_code($conn)
@@ -283,7 +295,7 @@ try {
             mysqli_stmt_execute($ins);
 
             write_audit($conn, $userId, 'JOIN', 'classroom', 'CLASS-' . $classroomId, $code);
-            sync_class_tasks($conn, $userId);   // the class's tasks go into their Tasks list
+            create_rows_for_new_member($conn, $classroomId, $userId);   // open work is assigned, past work excused
             notify_users(
                 $conn,
                 [(int) $classroom['teacher_id']],
@@ -302,10 +314,21 @@ try {
             reply(['ok' => false, 'message' => 'Only teachers or admins can modify classrooms.'], 403);
         }
 
+        // classes.manage: create a class, assign or delete it. teachers get a 403 here
+        if (in_array($action, ['create_class', 'assign_teacher', 'delete_class'], true)
+            && ($denied = permission_denied($user, 'classes.manage')) !== null) {
+            reply(['ok' => false, 'message' => 'Classes are set up by an admin. ' . $denied], 403);
+        }
+
         if ($action === 'create_class') {
-            $title   = trim((string) ($in['title'] ?? $in['name'] ?? ''));
-            $section = trim((string) ($in['section'] ?? ''));
-            $subject = trim((string) ($in['subject'] ?? ''));
+            $title   = mb_substr(trim((string) ($in['title'] ?? $in['name'] ?? '')), 0, 150);
+            $section = mb_substr(trim((string) ($in['section'] ?? '')), 0, 60);
+            $subject = mb_substr(trim((string) ($in['subject'] ?? '')), 0, 100);
+            $term    = mb_substr(trim((string) ($in['term'] ?? '')), 0, 40);
+            $teacher = active_teacher($conn, (int) ($in['teacher_id'] ?? 0));
+            if (!$teacher) {
+                reply(['ok' => false, 'message' => 'Choose an active teacher for this class.'], 400);
+            }
 
             if ($title === '') {
                 reply(['ok' => false, 'message' => 'Class name is required.'], 400);
@@ -317,20 +340,54 @@ try {
             $classCode = generate_class_code($conn);
             $stmt = mysqli_prepare(
                 $conn,
-                'INSERT INTO classrooms (teacher_id, class_code, title, subject, section)
-                 VALUES (?, ?, ?, ?, ?)'
+                'INSERT INTO classrooms (teacher_id, class_code, title, subject, section, term, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
             );
-            mysqli_stmt_bind_param($stmt, 'issss', $userId, $classCode, $title, $subject, $section);
+            $teacherId = (int) $teacher['id'];
+            $termOrNull = $term === '' ? null : $term;
+            mysqli_stmt_bind_param($stmt, 'isssssi', $teacherId, $classCode, $title, $subject, $section, $termOrNull, $userId);
             mysqli_stmt_execute($stmt);
 
             $newId = mysqli_insert_id($conn);
-            write_audit($conn, $userId, 'CREATE', 'classroom', 'CLASS-' . $newId, $classCode . ' - ' . $title);
+            write_audit($conn, $userId, 'CREATE', 'classroom', 'CLASS-' . $newId,
+                $classCode . ' - ' . $title . ', teacher: ' . $teacher['display_name']);
+            notify_users($conn, [$teacherId], 'class_assigned', 'You were assigned to teach ' . $title,
+                'Class code ' . $classCode . ' · share it with your students', 'teacher-classroom', $userId,
+                'classroom', 'CLASS-' . $newId);
             reply([
                 'ok'         => true,
                 'id'         => (int) $newId,
                 'class_code' => $classCode,
                 'message'    => 'Class created! Share code: ' . $classCode,
             ]);
+        }
+
+        // move a class to another teacher. its assignments and grades stay with the class
+        if ($action === 'assign_teacher') {
+            $id = (int) ($in['id'] ?? 0);
+            $teacher = active_teacher($conn, (int) ($in['teacher_id'] ?? 0));
+            if (!$teacher) {
+                reply(['ok' => false, 'message' => 'Choose an active teacher.'], 400);
+            }
+            $stmt = mysqli_prepare($conn, 'SELECT title, teacher_id FROM classrooms WHERE id = ?');
+            mysqli_stmt_bind_param($stmt, 'i', $id);
+            mysqli_stmt_execute($stmt);
+            $class = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+            if (!$class) {
+                reply(['ok' => false, 'message' => 'Class not found.'], 404);
+            }
+            $teacherId = (int) $teacher['id'];
+            if ((int) $class['teacher_id'] !== $teacherId) {
+                $stmt = mysqli_prepare($conn, 'UPDATE classrooms SET teacher_id = ? WHERE id = ?');
+                mysqli_stmt_bind_param($stmt, 'ii', $teacherId, $id);
+                mysqli_stmt_execute($stmt);
+                mysqli_query($conn, 'UPDATE classroom_tasks SET teacher_id = ' . $teacherId . ' WHERE classroom_id = ' . $id);
+                write_audit($conn, $userId, 'ASSIGN_TEACHER', 'classroom', 'CLASS-' . $id,
+                    $class['title'] . ' now taught by ' . $teacher['display_name']);
+                notify_users($conn, [$teacherId], 'class_assigned', 'You were assigned to teach ' . $class['title'],
+                    null, 'teacher-classroom', $userId, 'classroom', 'CLASS-' . $id);
+            }
+            reply(['ok' => true, 'message' => $class['title'] . ' is now taught by ' . $teacher['display_name'] . '.']);
         }
 
         if ($action === 'update_class') {
@@ -364,7 +421,6 @@ try {
             }
 
             mysqli_stmt_execute($stmt);
-            sync_class_tasks_for($conn, class_student_ids($conn, $id));   // the class name is their tasks' subject
             write_audit($conn, $userId, 'UPDATE', 'classroom', 'CLASS-' . $id, $title);
             reply(['ok' => true, 'message' => 'Class updated.']);
         }
@@ -377,8 +433,6 @@ try {
 
             ensure_submission_files_table($conn);
             $orphanFiles = collect_submission_files($conn, 'c.id = ?', 'i', [$id]);
-            $members = class_student_ids($conn, $id);
-
             if ($isAdmin) {
                 $stmt = mysqli_prepare($conn, 'DELETE FROM classrooms WHERE id = ?');
                 mysqli_stmt_bind_param($stmt, 'i', $id);
@@ -395,7 +449,6 @@ try {
             foreach ($orphanFiles as $f) {
                 delete_submission_file($f);
             }
-            sync_class_tasks_for($conn, $members);   // its tasks leave their Tasks lists
 
             write_audit($conn, $userId, 'DELETE', 'classroom', 'CLASS-' . $id, 'Class deleted');
             reply(['ok' => true, 'message' => 'Class deleted.']);

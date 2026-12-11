@@ -31,6 +31,7 @@ const GLOBAL_ACTIONS = [
     'reports.view'         => 2,   // site-wide usage stats
     'logs.activity'        => 2,   // activity log (admins: regular users only)
     'announcements.manage' => 2,
+    'classes.manage'       => 2,   // set up classes, assign / reassign their teacher, delete them
     'users.create'         => 3,   // create an account (incl. Admins) with a temporary password
     'logs.security'        => 3,   // logins, failed logins, role/status changes
     'settings.global'      => 3,   // signups on/off, etc.

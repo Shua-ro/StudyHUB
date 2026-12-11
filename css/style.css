@@ -5932,3 +5932,428 @@ body:has(#assistant) #app {
     overflow: hidden;
   }
 }
+
+/* ---------- v2: class-centric screens ----------
+   teacher home (th-), gradebook (gb-), student home (sh-). every status color means
+   the same thing everywhere: graded = brand, turned in = info, assigned = neutral,
+   missing = danger, excused = purple, late = warning */
+
+.tc-tab-count--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ctask-late-note {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.875rem;
+}
+
+/* teacher home */
+.th-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.th-card--wide {
+  grid-column: 1 / -1;
+}
+
+.th-card h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.th-card > .section-note {
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.th-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.th-count--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.th-count:empty {
+  display: none;
+}
+
+.th-list,
+.sh-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.th-item,
+.sh-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.th-item:first-child,
+.sh-item:first-child {
+  border-top: 0;
+}
+
+.th-item-main,
+.sh-item-main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.th-item-main .section-note,
+.sh-item-main .section-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.th-item--risk .th-avg {
+  color: var(--danger);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.th-tag {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.th-tag--late {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.th-progress {
+  display: grid;
+  gap: var(--space-1);
+  width: 160px;
+}
+
+.th-progress-text {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.th-empty {
+  margin: 0;
+  padding: var(--space-3) 0;
+  color: var(--text-3);
+}
+
+/* gradebook */
+.gb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.gb-key {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.gb-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.gb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.gb-table th,
+.gb-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.gb-table tbody tr:last-child th,
+.gb-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.gb-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 170px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.gb-col {
+  min-width: 120px;
+}
+
+.gb-col-title {
+  display: block;
+  font-weight: 600;
+}
+
+.gb-col-due,
+.gb-detail {
+  display: block;
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.gb-standing strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.gb-row--risk .gb-name,
+.gb-row--risk .gb-standing strong {
+  color: var(--danger);
+}
+
+.gb-risk {
+  display: inline-block;
+  margin-top: var(--space-1);
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.gb-risk-why {
+  display: block;
+  max-width: 180px;
+  color: var(--danger);
+  font-size: 0.75rem;
+}
+
+.gb-cell .gb-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gb-cell--graded { background: var(--brand-soft); color: var(--brand); }
+.gb-cell--submitted { background: var(--info-soft); color: var(--info); }
+.gb-cell--assigned { color: var(--text-3); }
+.gb-cell--missing { background: var(--danger-soft); color: var(--danger); }
+.gb-cell--excused { background: var(--purple-soft); color: var(--purple); }
+.gb-cell--late .gb-detail { color: var(--warning); font-weight: 600; }
+.gb-cell--none { color: var(--text-3); }
+.gb-key.gb-cell--assigned { background: var(--surface-2); }
+
+.gb-excuse {
+  display: block;
+  margin-top: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.gb-excuse:hover,
+.gb-excuse:focus-visible {
+  opacity: 1;
+}
+
+/* student home */
+.sh-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.sh-stat {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.sh-stat strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sh-stat span {
+  color: var(--text-3);
+  font-size: 0.875rem;
+}
+
+.sh-stat--danger strong { color: var(--danger); }
+.sh-stat--brand strong { color: var(--brand); }
+
+.sh-classes {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.sh-class-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.sh-class-head h3 {
+  margin: 0;
+}
+
+.sh-standing {
+  text-align: right;
+}
+
+.sh-standing strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sh-standing span {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.sh-risk {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--r-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.sh-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.sh-columns h4 {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.sh-col--missing h4 { color: var(--danger); }
+
+.sh-when {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.sh-when--soon { color: var(--warning); font-weight: 600; }
+
+.sh-score {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sh-empty {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 0.875rem;
+}
+
+.sh-open {
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 760px) {
+  .th-grid,
+  .sh-columns,
+  .sh-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .th-progress {
+    width: 110px;
+  }
+}
+
+/* the "My tools" heading in the student sidebar: personal tools, apart from class work */
+.nav-group-label {
+  margin: var(--space-3) 0 var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 1024px) {
+  .nav-group-label {
+    padding: 0;
+    font-size: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .primary-nav .nav-group-label {
+    display: none;
+  }
+}
+
+/* admin Classes page */
+.ac-risk {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.ac-table select {
+  max-width: 220px;
+}

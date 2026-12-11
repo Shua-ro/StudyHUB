@@ -985,7 +985,10 @@
     if (!sub) return;
 
     var maxScore = sub.max_score != null ? sub.max_score : 100;
-    var defaultScore = sub.score != null ? String(sub.score) : "";
+    // the teacher grades the work itself; the system takes any late penalty off afterwards
+    var defaultScore = sub.raw_score != null ? String(Number(sub.raw_score)) : sub.score != null ? String(sub.score) : "";
+    var latePct = Number(sub.is_late) && sub.late_policy === "penalty"
+      ? Math.min(100, Number(sub.days_late) * Number(sub.late_penalty_pct || 0)) : 0;
     var defaultFeedback = sub.feedback != null ? String(sub.feedback) : "";
 
     openModal({
@@ -1005,8 +1008,13 @@
           : "",
         "</div>",
         "<div>",
-        '  <label for="ctask-modal-score">Score (0 – ' + escapeHtml(maxScore) + ")</label>",
+        Number(sub.is_late)
+          ? '  <p class="ctask-late-note" role="note">Turned in ' + escapeHtml(sub.days_late) + " day(s) late. " +
+            (latePct ? "The system takes " + latePct + "% off the score you give (" + escapeHtml(sub.late_penalty_pct) + "% per day)." : "No late penalty for this task.") + "</p>"
+          : "",
+        '  <label for="ctask-modal-score">Score for the work (0 – ' + escapeHtml(maxScore) + ")</label>",
         '  <input id="ctask-modal-score" type="number" min="0" max="' + escapeHtml(maxScore) + '" step="0.5" value="' + escapeHtml(defaultScore) + '" required />',
+        latePct ? '  <p class="section-note" id="ctask-modal-final" aria-live="polite"></p>' : "",
         "</div>",
         "<div>",
         '  <label for="ctask-modal-feedback">Feedback (optional)</label>',
@@ -1034,6 +1042,21 @@
           });
       }
     });
+
+    // late work: show the final score the system will record as the teacher types
+    var scoreInput = byId("ctask-modal-score");
+    var finalNote = byId("ctask-modal-final");
+    if (latePct && scoreInput && finalNote) {
+      var showFinal = function () {
+        var raw = Number(scoreInput.value);
+        finalNote.textContent = scoreInput.value === "" || isNaN(raw)
+          ? "Final score after the " + latePct + "% late penalty appears here."
+          : "Final score: " + (Math.round(raw * (1 - latePct / 100) * 100) / 100) + " / " + maxScore +
+            " (" + raw + " − " + latePct + "% late penalty)";
+      };
+      scoreInput.addEventListener("input", showFinal);
+      showFinal();
+    }
   }
 
   function getFilteredTasks() {
@@ -1262,6 +1285,9 @@
                   escapeHtml(s.max_score) +
                   ")</span>"
                 : '<span class="ctask-pill ctask-pill--amber">Pending review</span>';
+            if (Number(s.is_late)) {
+              statusBadge += ' <span class="ctask-pill ctask-pill--red">' + escapeHtml(s.days_late) + ' day(s) late</span>';
+            }
             var btnLabel = s.status === "graded" ? "Edit grade" : "Review submission";
             var preview = String(s.submission_text || "");
             if (preview.length > 90) preview = preview.slice(0, 90) + "…";
@@ -1432,19 +1458,21 @@
     function taskParts(t, hideClass) {
       var isGraded = t.submission_status === "graded";
       var isDone = t.submission_status === "submitted" || isGraded;
-      var statusPill = '<span class="ctask-pill ctask-pill--amber">Not submitted</span>';
+      // the label comes from the server rules (Assigned, Missing, Turned in late, Excused, ...)
+      var statusPill = '<span class="ctask-pill ' + (t.submission_status === "missing" ? "ctask-pill--red" : "ctask-pill--amber") + '">' +
+        escapeHtml(t.status_label || "Assigned") + "</span>";
       if (isGraded) {
         statusPill =
           '<span class="ctask-pill ctask-pill--green">Graded · ' +
           escapeHtml(scoreText(t.score)) + " / " + escapeHtml(scoreText(t.max_score)) +
           "</span>";
       } else if (t.submission_status === "submitted") {
-        statusPill = '<span class="ctask-pill">Turned in</span>';
+        statusPill = '<span class="ctask-pill">' + escapeHtml(t.status_label || "Turned in") + "</span>";
       }
 
       var meta = [
         selectedCls || hideClass ? "" : '<span title="Class code ' + escapeHtml(t.class_code) + '">' + escapeHtml(t.classroom_title) + "</span>",
-        dueTextHtml(t.due_date, isDone),
+        dueTextHtml(t.due_at ? t.due_at.slice(0, 10) : t.due_date, isDone),
         escapeHtml(scoreText(t.max_score)) + " pts"
       ].filter(Boolean).join(" · ");
 
@@ -1465,10 +1493,17 @@
             "</p></div>"
           : "";
 
-      // graded work can't be changed, so there's no button at all
-      var actionHtml = isGraded
-        ? ""
-        : '<div class="ctask-card-actions"><button type="button" class="classroom-button classroom-primary" data-submit-ctask="' +
+      // graded or excused work can't be changed, and a closed task takes no more work: no button.
+      // a late turn-in is allowed when the task's late policy accepts it, and says so
+      var lateNote = t.can_submit && t.would_be_late && !isDone
+        ? '<p class="ctask-late-note">The deadline passed. You can still turn this in, but it will be marked late' +
+          (t.late_policy === "penalty" ? " and lose " + escapeHtml(t.late_penalty_pct) + "% per day late" : "") + ".</p>"
+        : "";
+      var actionHtml = isGraded || t.can_submit === false
+        ? (t.can_submit === false && !isGraded && t.submission_status !== "excused"
+            ? '<p class="section-note">This task is closed. Late work is not accepted.</p>' : "")
+        : lateNote +
+          '<div class="ctask-card-actions"><button type="button" class="classroom-button classroom-primary" data-submit-ctask="' +
           escapeHtml(t.id) + '">' +
           (t.submission_id ? "Update submission" : "Submit work") +
           "</button></div>";

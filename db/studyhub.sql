@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS app_settings (
 
 INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES
   ('allow_signups', '1'),
-  ('allow_teacher_signups', '1');
+  ('allow_teacher_signups', '1'),
+  ('schema_class_rules', '1');
 
 CREATE TABLE IF NOT EXISTS announcements (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -174,6 +175,8 @@ CREATE TABLE IF NOT EXISTS classrooms (
   title       VARCHAR(150)    NOT NULL,
   subject     VARCHAR(100)    NOT NULL DEFAULT 'General',
   section     VARCHAR(60)     NULL,
+  term        VARCHAR(40)     NULL,
+  created_by  BIGINT UNSIGNED NULL,   -- the admin who set the class up
   created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -219,13 +222,18 @@ CREATE TABLE IF NOT EXISTS classroom_tasks (
   teacher_id    BIGINT UNSIGNED NOT NULL,
   title         VARCHAR(150)    NOT NULL,
   description   TEXT            NOT NULL,
-  due_date      DATE            DEFAULT NULL,
+  due_date      DATE            DEFAULT NULL,   -- old whole-day deadline, kept for compatibility; due_at is the real one
+  due_at        DATETIME        DEFAULT NULL,
+  late_policy   ENUM('accept','penalty','reject') NOT NULL DEFAULT 'penalty',
+  late_penalty_pct TINYINT UNSIGNED NOT NULL DEFAULT 10,   -- percent of the raw score per day late
+  closed_at     DATETIME        DEFAULT NULL,   -- set by the deadline sweep (includes/deadline_sweep.php)
   max_score     DECIMAL(6,2)    NOT NULL DEFAULT 100.00,
   created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_ctasks_classroom (classroom_id),
   KEY idx_ctasks_teacher (teacher_id),
+  KEY idx_ctasks_open_due (closed_at, due_at),
   CONSTRAINT fk_ctasks_classroom FOREIGN KEY (classroom_id)
     REFERENCES classrooms (id) ON DELETE CASCADE,
   CONSTRAINT fk_ctasks_teacher FOREIGN KEY (teacher_id)
@@ -236,11 +244,15 @@ CREATE TABLE IF NOT EXISTS classroom_submissions (
   id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   task_id         BIGINT UNSIGNED NOT NULL,
   student_id      BIGINT UNSIGNED NOT NULL,
-  submission_text TEXT            NOT NULL,
-  status          ENUM('submitted', 'graded') NOT NULL DEFAULT 'submitted',
-  score           DECIMAL(6,2)    DEFAULT NULL,
+  submission_text TEXT            NULL,
+  status          ENUM('assigned','submitted','graded','missing','excused') NOT NULL DEFAULT 'assigned',
+  is_late         TINYINT(1)      NOT NULL DEFAULT 0,
+  days_late       SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  raw_score       DECIMAL(6,2)    DEFAULT NULL,   -- what the teacher gave the work
+  penalty_pct     DECIMAL(5,2)    NOT NULL DEFAULT 0,
+  score           DECIMAL(6,2)    DEFAULT NULL,   -- final score after the late penalty
   feedback        TEXT            DEFAULT NULL,
-  submitted_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  submitted_at    DATETIME        DEFAULT NULL,
   graded_at       DATETIME        DEFAULT NULL,
   graded_by       BIGINT UNSIGNED DEFAULT NULL,
   PRIMARY KEY (id),

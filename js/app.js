@@ -64,57 +64,18 @@ function turnInButtonHTML(task, className = "") {
   return `<button type="button" class="${className}" data-action="open-class" data-class-id="${escapeHTML(task.classroomId)}" aria-label="Turn in ${escapeHTML(task.title)} in Classroom">Turn in</button>`;
 }
 
-// allowed status moves
+// allowed status moves. personal tasks are a simple to-do: done or not done, and done ones
+// can be archived. (class work isn't here: its status is set by the class rules on the server.)
+// In progress / In review only exist on tasks from the old 5-step workflow; they can still finish.
+const MARK_DONE = { actionLabel: "Mark done", condition: "hasTaskBasics", row: true, emphasis: true };
+const MARK_NOT_DONE = { actionLabel: "Mark not done", condition: "hasTaskBasics", row: true, emphasis: false };
 const TRANSITION_MATRIX = {
-  "To do": {
-    "In progress": {
-      actionLabel: "Start",
-      condition: "hasTaskBasics",
-      row: true,
-      emphasis: true,
-    },
-  },
-  "In progress": {
-    "In review": {
-      actionLabel: "Submit for review",
-      condition: "hasTaskBasics",
-      row: true,
-      emphasis: true,
-    },
-    "To do": {
-      actionLabel: "Move back to To do",
-      condition: "hasTaskBasics",
-      row: false,
-      emphasis: false,
-    },
-  },
-  "In review": {
-    Done: {
-      actionLabel: "Mark done",
-      condition: "hasTaskBasics",
-      row: true,
-      emphasis: true,
-    },
-    "In progress": {
-      actionLabel: "Return for changes",
-      condition: "hasTaskBasics",
-      row: true,
-      emphasis: false,
-    },
-  },
+  "To do": { Done: MARK_DONE },
+  "In progress": { Done: MARK_DONE, "To do": MARK_NOT_DONE },
+  "In review": { Done: MARK_DONE, "To do": MARK_NOT_DONE },
   Done: {
-    Archived: {
-      actionLabel: "Archive",
-      condition: "isDone",
-      row: true,
-      emphasis: false,
-    },
-    "In progress": {
-      actionLabel: "Reopen",
-      condition: "hasTaskBasics",
-      row: true,
-      emphasis: false,
-    },
+    "To do": MARK_NOT_DONE,
+    Archived: { actionLabel: "Archive", condition: "isDone", row: true, emphasis: false },
   },
   // archived is final
   Archived: {},
@@ -1399,7 +1360,7 @@ function runQualityAssuranceSuite() {
       "F-02",
       "F",
       "Task with required fields",
-      "Allow valid transition: To do → In progress",
+      "Allow valid transition: To do → Done",
       "Accepted",
       () =>
         evaluateTransition(
@@ -1409,7 +1370,7 @@ function runQualityAssuranceSuite() {
             subject: "Math",
             dueDate: "2026-10-30",
           },
-          "In progress",
+          "Done",
         ).allowed,
     ),
     runTest(
@@ -5373,14 +5334,14 @@ function runStableIdAssertions() {
 
 function runWorkflowTransitionAssertions() {
   const illegalCases = [
-    ["To do", "Done"],
+    ["To do", "In progress"],
     ["To do", "In review"],
-    ["In progress", "Done"],
+    ["To do", "Archived"],
     ["In progress", "Archived"],
-    ["In review", "To do"],
     ["In review", "Archived"],
-    ["Done", "To do"],
+    ["Done", "In progress"],
     ["Done", "In review"],
+    ["Archived", "To do"],
     ["Archived", "Done"],
     ["Archived", "In progress"],
     ["To do", "To do"],
@@ -5415,13 +5376,12 @@ function runWorkflowTransitionAssertions() {
   });
 
   const legalCases = [
-    ["To do", "In progress"],
-    ["In progress", "In review"],
-    ["In progress", "To do"],
-    ["In review", "Done"],
-    ["In review", "In progress"],
+    ["To do", "Done"],
+    ["Done", "To do"],
     ["Done", "Archived"],
-    ["Done", "In progress"],
+    ["In progress", "Done"],
+    ["In review", "Done"],
+    ["In progress", "To do"],
   ];
 
   legalCases.forEach(([status, nextStatus], index) => {

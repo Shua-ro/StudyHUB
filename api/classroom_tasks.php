@@ -6,7 +6,7 @@ require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/submission_files.php';
 require __DIR__ . '/../includes/notifications.php';
-require_once __DIR__ . '/../includes/tasks.php';
+require_once __DIR__ . '/../includes/deadline_sweep.php';   // assignment rules, class work rows, the sweep
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -100,6 +100,40 @@ function clean_date_or_null($value)
     return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : false;
 }
 
+// the deadline and late rules from the teacher's form.
+// due_at is "YYYY-MM-DDTHH:MM"; an older form sending only due_date gets the end of that day.
+// returns [due_at, due_date, late_policy, late_penalty_pct] or replies with the problem
+function read_deadline_input(array $in): array
+{
+    try {
+        $dueAt = clean_due_at($in['due_at'] ?? '');
+        if ($dueAt === null && ($in['due_date'] ?? '') !== '') {
+            $day = clean_date_or_null($in['due_date']);
+            if ($day === false) {
+                throw new InvalidArgumentException('Due date must be YYYY-MM-DD.');
+            }
+            $dueAt = $day . ' 23:59:59';
+        }
+        $policy = clean_late_policy($in['late_policy'] ?? '');
+        $pct    = clean_penalty_pct($in['late_penalty_pct'] ?? '');
+    } catch (InvalidArgumentException $e) {
+        reply(['ok' => false, 'message' => $e->getMessage()], 400);
+    }
+    return [$dueAt, $dueAt === null ? null : substr($dueAt, 0, 10), $policy, $pct];
+}
+
+// "Due Dec 18, 5:00 PM · late work loses 10% a day" for notifications
+function deadline_text(?string $dueAt, string $policy, int $pct): string
+{
+    if ($dueAt === null) {
+        return 'No due date';
+    }
+    $rule = ['accept' => 'late work accepted',
+             'penalty' => "late work loses $pct% a day",
+             'reject' => 'no late work'][$policy];
+    return 'Due ' . date('M j, g:i A', strtotime($dueAt)) . ' · ' . $rule;
+}
+
 try {
     $user = current_user();
     if (!$user) {
@@ -114,6 +148,8 @@ try {
     }
 
     ensure_submission_files_table($conn);
+    ensure_class_rules_schema($conn);
+    maybe_run_deadline_sweep($conn);   // close any deadline that passed since the last check
 
     $userId  = (int) $user['id'];
     $role    = (string) ($user['role'] ?? 'student');
@@ -154,13 +190,14 @@ try {
 
                 $submissions = fetch_all_rows(
                     $conn,
-                    'SELECT cs.*, ct.title AS task_title, ct.max_score, ct.due_date,
+                    'SELECT cs.*, ct.title AS task_title, ct.max_score, ct.due_date, ct.due_at, ct.late_policy, ct.late_penalty_pct,
                             c.id AS classroom_id, c.title AS classroom_title, c.class_code,
                             u.display_name AS student_name
                      FROM classroom_submissions cs
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                      INNER JOIN classrooms c ON c.id = ct.classroom_id
                      INNER JOIN users u ON u.id = cs.student_id
+                     WHERE cs.status IN (\'submitted\', \'graded\')
                      ORDER BY cs.submitted_at DESC, cs.id DESC'
                 );
 
@@ -204,14 +241,14 @@ try {
 
                 $submissions = fetch_all_rows(
                     $conn,
-                    'SELECT cs.*, ct.title AS task_title, ct.max_score, ct.due_date,
+                    'SELECT cs.*, ct.title AS task_title, ct.max_score, ct.due_date, ct.due_at, ct.late_policy, ct.late_penalty_pct,
                             c.id AS classroom_id, c.title AS classroom_title, c.class_code,
                             u.display_name AS student_name
                      FROM classroom_submissions cs
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                      INNER JOIN classrooms c ON c.id = ct.classroom_id
                      INNER JOIN users u ON u.id = cs.student_id
-                     WHERE c.teacher_id = ?
+                     WHERE c.teacher_id = ? AND cs.status IN (\'submitted\', \'graded\')
                      ORDER BY cs.submitted_at DESC, cs.id DESC',
                     'i',
                     [$userId]
@@ -314,18 +351,34 @@ try {
 
             $tasks = fetch_all_rows(
                 $conn,
+                // every assignment has a row from the moment it's posted; submission_id is only
+                // set once something was actually turned in
                 'SELECT ct.*, c.title AS classroom_title, c.class_code,
-                        cs.id AS submission_id, cs.submission_text, cs.status AS submission_status,
+                        IF(cs.status IN (\'submitted\', \'graded\'), cs.id, NULL) AS submission_id,
+                        cs.id AS work_id, cs.submission_text,
+                        COALESCE(cs.status, \'assigned\') AS submission_status,
+                        cs.is_late, cs.days_late, cs.raw_score, cs.penalty_pct,
                         cs.score, cs.feedback, cs.submitted_at, cs.graded_at
                  FROM classroom_tasks ct
                  INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id
                  INNER JOIN classrooms c ON c.id = ct.classroom_id
                  LEFT JOIN classroom_submissions cs ON cs.task_id = ct.id AND cs.student_id = ?
                  WHERE cm.student_id = ?
-                 ORDER BY ct.due_date IS NULL, ct.due_date ASC, ct.id DESC',
+                 ORDER BY ct.due_at IS NULL, ct.due_at ASC, ct.id DESC',
                 'ii',
                 [$userId, $userId]
             );
+
+            // what the student can do now, decided by the rules, not by the page
+            $now = db_now($conn);
+            foreach ($tasks as &$row) {
+                $timing = submission_timing($row['due_at'], $now, $row['late_policy']);
+                $row['status_label'] = submission_status_label($row['submission_status'], (bool) $row['is_late']);
+                $row['can_submit'] = !in_array($row['submission_status'], ['graded', 'excused'], true)
+                    && $timing['state'] !== 'closed';
+                $row['would_be_late'] = $timing['state'] === 'late';
+            }
+            unset($row);
 
             $filesBySub = files_for_submissions($conn, array_column($tasks, 'submission_id'));
             foreach ($tasks as &$row) {
@@ -397,7 +450,7 @@ try {
             $classroomId = (int) ($in['classroom_id'] ?? 0);
             $title       = mb_substr(trim((string) ($in['title'] ?? '')), 0, 150);
             $description = trim((string) ($in['description'] ?? ''));
-            $dueDate     = clean_date_or_null($in['due_date'] ?? '');
+            [$dueAt, $dueDate, $latePolicy, $penaltyPct] = read_deadline_input($in);
             $maxScore    = isset($in['max_score']) && $in['max_score'] !== '' ? (float) $in['max_score'] : 100.0;
 
             if ($classroomId <= 0) {
@@ -409,8 +462,8 @@ try {
             if ($description === '') {
                 reply(['ok' => false, 'message' => 'Task instructions are required.'], 400);
             }
-            if ($dueDate === false) {
-                reply(['ok' => false, 'message' => 'Due date must be YYYY-MM-DD.'], 400);
+            if ($dueAt !== null && $dueAt <= db_now($conn)) {
+                reply(['ok' => false, 'message' => 'The deadline has to be in the future.'], 400);
             }
             if ($maxScore <= 0 || $maxScore > 1000) {
                 reply(['ok' => false, 'message' => 'Max score must be between 1 and 1000.'], 400);
@@ -448,12 +501,14 @@ try {
             try {
                 $ins = run_exec(
                     $conn,
-                    'INSERT INTO classroom_tasks (classroom_id, teacher_id, title, description, due_date, max_score)
-                     VALUES (?, ?, ?, ?, ?, ?)',
-                    'iisssd',
-                    [$classroomId, $userId, $title, $description, $dueDate, $maxScore]
+                    'INSERT INTO classroom_tasks (classroom_id, teacher_id, title, description, due_date, due_at,
+                                                  late_policy, late_penalty_pct, max_score)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    'iisssssid',
+                    [$classroomId, $userId, $title, $description, $dueDate, $dueAt, $latePolicy, $penaltyPct, $maxScore]
                 );
                 $newId = (int) $ins['insert_id'];
+                create_assignment_rows($conn, $newId);   // every enrolled student now has it as Assigned
 
                 foreach ($uploads as $up) {
                     $file = store_submission_upload($up);
@@ -474,9 +529,8 @@ try {
                 throw $e;
             }
 
-            write_audit($conn, $userId, 'CREATE', 'classroom_task', 'CTASK-' . $newId, $title);
-
-            sync_class_tasks_for($conn, class_student_ids($conn, $classroomId));   // into each student's Tasks list
+            write_audit($conn, $userId, 'CREATE', 'classroom_task', 'CTASK-' . $newId,
+                $title . ' (' . deadline_text($dueAt, $latePolicy, $penaltyPct) . ')');
 
             $class = fetch_all_rows($conn, 'SELECT title FROM classrooms WHERE id = ?', 'i', [$classroomId]);
             notify_users(
@@ -484,7 +538,7 @@ try {
                 class_student_ids($conn, $classroomId),
                 'task_assigned',
                 'New task in ' . ($class[0]['title'] ?? 'your class') . ': ' . $title,
-                ($dueDate ? 'Due ' . date('M j, Y', strtotime($dueDate)) : 'No due date')
+                deadline_text($dueAt, $latePolicy, $penaltyPct)
                     . ($uploads ? ' · ' . count($uploads) . (count($uploads) === 1 ? ' file' : ' files') : ''),
                 'student-classroom',
                 $userId,
@@ -504,7 +558,7 @@ try {
             $taskId      = (int) ($in['id'] ?? 0);
             $title       = mb_substr(trim((string) ($in['title'] ?? '')), 0, 150);
             $description = trim((string) ($in['description'] ?? ''));
-            $dueDate     = clean_date_or_null($in['due_date'] ?? '');
+            [$dueAt, $dueDate, $latePolicy, $penaltyPct] = read_deadline_input($in);
             $maxScore    = isset($in['max_score']) && $in['max_score'] !== '' ? (float) $in['max_score'] : 0.0;
             $removeIds   = array_values(array_filter(array_map('intval', (array) ($in['remove_files'] ?? []))));
             $uploads     = uploaded_files_list('files');
@@ -512,7 +566,8 @@ try {
             $isAdminRole = in_array($role, ['admin', 'super_admin'], true);
             $found = fetch_all_rows(
                 $conn,
-                'SELECT ct.id, ct.classroom_id, ct.title, ct.description, ct.due_date, c.title AS class_title
+                'SELECT ct.id, ct.classroom_id, ct.title, ct.description, ct.due_at, ct.late_policy,
+                        ct.late_penalty_pct, c.title AS class_title
                  FROM classroom_tasks ct INNER JOIN classrooms c ON c.id = ct.classroom_id
                  WHERE ct.id = ?' . ($isAdminRole ? '' : ' AND c.teacher_id = ?') . ' LIMIT 1',
                 $isAdminRole ? 'i' : 'ii',
@@ -522,6 +577,10 @@ try {
                 reply(['ok' => false, 'message' => 'Task not found or not owned by you.'], 404);
             }
             $old = $found[0];
+            // the form works in minutes: 23:59 for an old 23:59:59 deadline is the same deadline
+            if ($dueAt !== null && $old['due_at'] !== null && substr($dueAt, 0, 16) === substr($old['due_at'], 0, 16)) {
+                $dueAt = $old['due_at'];
+            }
 
             if ($title === '') {
                 reply(['ok' => false, 'message' => 'Task title is required.'], 400);
@@ -529,15 +588,12 @@ try {
             if ($description === '') {
                 reply(['ok' => false, 'message' => 'Task instructions are required.'], 400);
             }
-            if ($dueDate === false) {
-                reply(['ok' => false, 'message' => 'Due date must be YYYY-MM-DD.'], 400);
-            }
             if ($maxScore <= 0 || $maxScore > 1000) {
                 reply(['ok' => false, 'message' => 'Points must be between 1 and 1000.'], 400);
             }
             // grades already given can't end up above the new maximum
             $topScore = fetch_all_rows($conn,
-                "SELECT MAX(score) AS top FROM classroom_submissions WHERE task_id = ? AND status = 'graded'", 'i', [$taskId]);
+                "SELECT MAX(raw_score) AS top FROM classroom_submissions WHERE task_id = ? AND status = 'graded'", 'i', [$taskId]);
             if ($topScore && $topScore[0]['top'] !== null && (float) $topScore[0]['top'] > $maxScore) {
                 reply(['ok' => false, 'message' => 'A student already has ' . score_text($topScore[0]['top'])
                     . ' points on this task, so points can\'t go below that.'], 400);
@@ -562,10 +618,15 @@ try {
             try {
                 run_exec(
                     $conn,
-                    'UPDATE classroom_tasks SET title = ?, description = ?, due_date = ?, max_score = ? WHERE id = ?',
-                    'sssdi',
-                    [$title, $description, $dueDate, $maxScore, $taskId]
+                    'UPDATE classroom_tasks
+                     SET title = ?, description = ?, due_date = ?, due_at = ?, late_policy = ?, late_penalty_pct = ?, max_score = ?
+                     WHERE id = ?',
+                    'sssssidi',
+                    [$title, $description, $dueDate, $dueAt, $latePolicy, $penaltyPct, $maxScore, $taskId]
                 );
+                // a later deadline reopens a closed assignment: missing work becomes assigned again.
+                // an earlier one that has already passed is closed by the next sweep
+                $reopened = $dueAt !== $old['due_at'] && reopen_if_deadline_extended($conn, $taskId, $dueAt);
                 foreach ($removed as $f) {
                     run_exec($conn, 'DELETE FROM classroom_task_files WHERE id = ? AND task_id = ?', 'ii', [(int) $f['id'], $taskId]);
                 }
@@ -593,11 +654,14 @@ try {
 
             $classroomId = (int) $old['classroom_id'];
             $students = class_student_ids($conn, $classroomId);
-            sync_class_tasks_for($conn, $students);   // title and due date in their Tasks lists
 
             $changes = [];
-            if ($old['due_date'] !== $dueDate) {
-                $changes[] = $dueDate ? 'Now due ' . date('M j, Y', strtotime($dueDate)) : 'No due date now';
+            if ($old['due_at'] !== $dueAt || $old['late_policy'] !== $latePolicy
+                || (int) $old['late_penalty_pct'] !== $penaltyPct) {
+                $changes[] = 'Now ' . lcfirst(deadline_text($dueAt, $latePolicy, $penaltyPct));
+            }
+            if ($reopened) {
+                $changes[] = 'Reopened: you can turn it in again';
             }
             if ($uploads) {
                 $changes[] = count($uploads) . (count($uploads) === 1 ? ' new file' : ' new files');
@@ -636,7 +700,6 @@ try {
             }
 
             $orphanFiles = collect_submission_files($conn, 'ct.id = ?', 'i', [$taskId]);
-            $taskClass = fetch_all_rows($conn, 'SELECT classroom_id FROM classroom_tasks WHERE id = ?', 'i', [$taskId]);
 
             if (in_array($role, ['admin', 'super_admin'], true)) {
                 $del = run_exec($conn, 'DELETE FROM classroom_tasks WHERE id = ?', 'i', [$taskId]);
@@ -657,9 +720,6 @@ try {
 
             foreach ($orphanFiles as $f) {
                 delete_submission_file($f);
-            }
-            if ($taskClass) {
-                sync_class_tasks_for($conn, class_student_ids($conn, (int) $taskClass[0]['classroom_id']));
             }
 
             write_audit($conn, $userId, 'DELETE', 'classroom_task', 'CTASK-' . $taskId, 'Classroom task deleted');
@@ -682,7 +742,7 @@ try {
 
             $chkRows = fetch_all_rows(
                 $conn,
-                'SELECT ct.id
+                'SELECT ct.id, ct.due_at, ct.late_policy
                  FROM classroom_tasks ct
                  INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id
                  WHERE ct.id = ? AND cm.student_id = ?
@@ -700,9 +760,23 @@ try {
                 'ii',
                 [$taskId, $userId]
             );
-            if (!empty($existingSub) && $existingSub[0]['status'] === 'graded') {
+            $workStatus = $existingSub[0]['status'] ?? 'assigned';
+            if ($workStatus === 'graded') {
                 reply(['ok' => false, 'message' => 'This submission is already graded and cannot be updated.'], 403);
             }
+            if ($workStatus === 'excused') {
+                reply(['ok' => false, 'message' => 'You are excused from this assignment, so there is nothing to turn in.'], 403);
+            }
+            // the rules decide whether work is still accepted and whether it's late
+            $timing = submission_timing($chkRows[0]['due_at'], db_now($conn), $chkRows[0]['late_policy']);
+            if ($timing['state'] === 'closed') {
+                reply(['ok' => false, 'message' => 'This assignment closed on '
+                    . date('M j, g:i A', strtotime($chkRows[0]['due_at'])) . '. Late work is not accepted.'], 403);
+            }
+            $isLate   = $timing['state'] === 'late' ? 1 : 0;
+            $daysLate = $timing['days_late'];
+            // "turned in" only counts work that was actually turned in before; an assigned row doesn't
+            $resubmit = $workStatus === 'submitted';
 
             // files already on this submission, and which of them the student asked to remove
             $keptFiles = [];
@@ -744,14 +818,16 @@ try {
             try {
                 run_exec(
                     $conn,
-                    'INSERT INTO classroom_submissions (task_id, student_id, submission_text, status, submitted_at)
-                     VALUES (?, ?, ?, \'submitted\', NOW())
+                    'INSERT INTO classroom_submissions (task_id, student_id, submission_text, status, is_late, days_late, submitted_at)
+                     VALUES (?, ?, ?, \'submitted\', ?, ?, NOW())
                      ON DUPLICATE KEY UPDATE
                        submission_text = VALUES(submission_text),
                        status = \'submitted\',
+                       is_late = VALUES(is_late),
+                       days_late = VALUES(days_late),
                        submitted_at = NOW()',
-                    'iis',
-                    [$taskId, $userId, $submissionText]
+                    'iisii',
+                    [$taskId, $userId, $submissionText, $isLate, $daysLate]
                 );
                 $subRow = fetch_all_rows(
                     $conn,
@@ -795,8 +871,8 @@ try {
                 delete_submission_file($f['file_path']);
             }
 
-            write_audit($conn, $userId, 'SUBMIT', 'classroom_task', 'CTASK-' . $taskId, 'Submitted work');
-            sync_class_tasks($conn, $userId);   // their Tasks copy moves to In review
+            write_audit($conn, $userId, 'SUBMIT', 'classroom_task', 'CTASK-' . $taskId,
+                $isLate ? "Submitted work $daysLate day(s) late" : 'Submitted work on time');
 
             $info = fetch_all_rows(
                 $conn,
@@ -812,15 +888,18 @@ try {
                     $conn,
                     [(int) $info[0]['teacher_id']],
                     'work_submitted',
-                    $user['name'] . (empty($existingSub) ? ' turned in ' : ' updated their work on ') . $info[0]['title'],
-                    $info[0]['class_title'] . ($fileCount ? ' · ' . $fileCount . ($fileCount === 1 ? ' file' : ' files') : ''),
+                    $user['name'] . ($resubmit ? ' updated their work on ' : ' turned in ') . $info[0]['title']
+                        . ($isLate ? ' (late)' : ''),
+                    $info[0]['class_title'] . ($fileCount ? ' · ' . $fileCount . ($fileCount === 1 ? ' file' : ' files') : '')
+                        . ($isLate ? " · $daysLate day(s) late" : ''),
                     'teacher-submissions',
                     $userId,
                     'classroom_submission',
                     'CSUB-' . $submissionId
                 );
             }
-            reply(['ok' => true, 'message' => 'Submission saved!']);
+            reply(['ok' => true, 'late' => (bool) $isLate,
+                'message' => $isLate ? "Submission saved. It's $daysLate day(s) late." : 'Submission saved!']);
         }
 
         if ($action === 'grade_submission') {
@@ -843,9 +922,11 @@ try {
             if (in_array($role, ['admin', 'super_admin'], true)) {
                 $subRows = fetch_all_rows(
                     $conn,
-                    'SELECT cs.id, cs.student_id, cs.status, ct.max_score, ct.title
+                    'SELECT cs.id, cs.student_id, cs.status, cs.days_late, ct.max_score, ct.title,
+                            ct.late_policy, ct.late_penalty_pct, ct.classroom_id, c.title AS class_title, c.teacher_id
                      FROM classroom_submissions cs
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                     INNER JOIN classrooms c ON c.id = ct.classroom_id
                      WHERE cs.id = ?
                      LIMIT 1',
                     'i',
@@ -854,7 +935,8 @@ try {
             } else {
                 $subRows = fetch_all_rows(
                     $conn,
-                    'SELECT cs.id, cs.student_id, cs.status, ct.max_score, ct.title
+                    'SELECT cs.id, cs.student_id, cs.status, cs.days_late, ct.max_score, ct.title,
+                            ct.late_policy, ct.late_penalty_pct, ct.classroom_id, c.title AS class_title, c.teacher_id
                      FROM classroom_submissions cs
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                      INNER JOIN classrooms c ON c.id = ct.classroom_id
@@ -869,37 +951,89 @@ try {
                 reply(['ok' => false, 'message' => 'Submission not found or not in your class.'], 404);
             }
 
-            $maxScore = (float) ($subRows[0]['max_score'] ?? 100.0);
+            $sub = $subRows[0];
+            if (!in_array($sub['status'], ['submitted', 'graded'], true)) {
+                reply(['ok' => false, 'message' => 'Nothing has been turned in yet, so there is nothing to grade.'], 400);
+            }
+            $maxScore = (float) ($sub['max_score'] ?? 100.0);
             if ($score < 0 || $score > $maxScore) {
                 reply(['ok' => false, 'message' => 'Score must be between 0 and ' . $maxScore . '.'], 400);
             }
 
+            // the teacher grades the work; the late penalty is the system's job
+            [$finalScore, $penaltyPct] = apply_late_penalty(
+                $score, (int) $sub['days_late'], $sub['late_policy'], (int) $sub['late_penalty_pct']);
+
             run_exec(
                 $conn,
                 'UPDATE classroom_submissions
-                 SET score = ?, feedback = ?, status = \'graded\', graded_at = NOW(), graded_by = ?
+                 SET raw_score = ?, penalty_pct = ?, score = ?, feedback = ?, status = \'graded\', graded_at = NOW(), graded_by = ?
                  WHERE id = ?',
-                'dsii',
-                [$score, $feedback, $userId, $submissionId]
+                'dddsii',
+                [$score, $penaltyPct, $finalScore, $feedback, $userId, $submissionId]
             );
 
-            write_audit($conn, $userId, 'GRADE', 'classroom_submission', 'CSUB-' . $submissionId, 'Score: ' . $score);
-            sync_class_tasks($conn, (int) $subRows[0]['student_id']);   // their Tasks copy moves to Done
+            $scoreText = score_text($finalScore) . ' / ' . score_text($maxScore)
+                . ($penaltyPct > 0 ? ' (' . score_text($score) . ' − ' . score_text($penaltyPct) . '% late penalty)' : '');
+            write_audit($conn, $userId, 'GRADE', 'classroom_submission', 'CSUB-' . $submissionId, 'Score: ' . $scoreText);
 
-            $regrade = $subRows[0]['status'] === 'graded';
+            $regrade = $sub['status'] === 'graded';
             notify_users(
                 $conn,
-                [(int) $subRows[0]['student_id']],
+                [(int) $sub['student_id']],
                 'work_graded',
-                ($regrade ? 'Your grade was updated: ' : 'Your work was graded: ') . $subRows[0]['title'],
-                'Score ' . score_text($score) . ' / ' . score_text($maxScore)
+                ($regrade ? 'Your grade was updated: ' : 'Your work was graded: ') . $sub['title'],
+                'Score ' . $scoreText
                     . ($feedback !== '' ? ' · "' . mb_strimwidth($feedback, 0, 120, '…') . '"' : ''),
                 'student-classroom',
                 $userId,
                 'classroom_submission',
                 'CSUB-' . $submissionId
             );
-            reply(['ok' => true, 'message' => 'Grade and feedback saved!']);
+            // a low grade can put a student at risk
+            flag_at_risk_students($conn, (int) $sub['classroom_id'], $sub['class_title'],
+                (int) $sub['teacher_id'], (int) $sub['student_id']);
+
+            reply(['ok' => true, 'final_score' => $finalScore, 'penalty_pct' => $penaltyPct,
+                'message' => $penaltyPct > 0
+                    ? 'Grade saved: ' . $scoreText . '.'
+                    : 'Grade and feedback saved!']);
+        }
+
+        // the teacher excuses a student from one assignment (sick, joined late, ...):
+        // it no longer counts toward their standing and can't go missing
+        if ($action === 'excuse_work') {
+            if (!$isStaff) {
+                reply(['ok' => false, 'message' => 'Only teachers or admins can excuse work.'], 403);
+            }
+            $taskId    = (int) ($in['task_id'] ?? 0);
+            $studentId = (int) ($in['student_id'] ?? 0);
+            $isAdminRole = in_array($role, ['admin', 'super_admin'], true);
+            $rows = fetch_all_rows(
+                $conn,
+                'SELECT cs.id, cs.status, ct.title, c.title AS class_title
+                 FROM classroom_submissions cs
+                 INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                 INNER JOIN classrooms c ON c.id = ct.classroom_id
+                 WHERE cs.task_id = ? AND cs.student_id = ?' . ($isAdminRole ? '' : ' AND c.teacher_id = ?') . ' LIMIT 1',
+                $isAdminRole ? 'ii' : 'iii',
+                $isAdminRole ? [$taskId, $studentId] : [$taskId, $studentId, $userId]
+            );
+            if (!$rows) {
+                reply(['ok' => false, 'message' => 'That work was not found in your class.'], 404);
+            }
+            if ($rows[0]['status'] === 'graded') {
+                reply(['ok' => false, 'message' => 'This work is already graded.'], 400);
+            }
+            if ($rows[0]['status'] !== 'excused') {
+                run_exec($conn, "UPDATE classroom_submissions SET status = 'excused' WHERE id = ?", 'i', [(int) $rows[0]['id']]);
+                write_audit($conn, $userId, 'EXCUSE', 'classroom_submission', 'CSUB-' . $rows[0]['id'],
+                    'Excused from ' . $rows[0]['title']);
+                notify_users($conn, [$studentId], 'work_excused',
+                    'You were excused from ' . $rows[0]['title'], $rows[0]['class_title'] . ' · it won\'t count toward your grade',
+                    'student-classroom', $userId, 'classroom_submission', 'CSUB-' . $rows[0]['id']);
+            }
+            reply(['ok' => true, 'message' => 'Excused.']);
         }
 
         reply(['ok' => false, 'message' => 'Unknown action.'], 400);

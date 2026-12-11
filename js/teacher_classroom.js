@@ -1,12 +1,16 @@
 // teacher classroom page, two views inside #teacher-classroom:
 //   class list - search + cards + create class
-//   one class  - code banner + Stream / Classwork / People tabs
+//   one class  - code banner + Stream / Classwork / People / Gradebook tabs
+// classes are set up by an admin; the teacher runs them. deadlines, Missing, late penalties and
+// at-risk flags are decided on the server (includes/assignment_rules.php), this page only shows them
 // grading lives on the Submissions page (classroom_tasks.js), the Review buttons jump there
 (function () {
   "use strict";
 
   var CLASS_API = "api/classroom.php";
   var TASK_API = "api/classroom_tasks.php";
+  var GRADEBOOK_API = "api/gradebook.php";
+  var TABS = ["stream", "classwork", "people", "gradebook"];
 
   var state = {
     loaded: false,
@@ -60,21 +64,37 @@
     return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   }
 
-  function daysUntil(dateStr) {
-    var due = new Date(dateStr + "T00:00:00");
-    var today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return Math.round((due - today) / 86400000);
+  // "2026-12-18 17:00:00" -> Date (the server's local time)
+  function dueDate(dueAt) {
+    return dueAt ? new Date(String(dueAt).replace(" ", "T")) : null;
   }
 
-  function duePill(dateStr) {
-    if (!dateStr) return '<span class="tc-pill">No due date</span>';
-    var d = daysUntil(dateStr);
-    var label = "Due " + niceDate(dateStr);
-    if (d < 0) return '<span class="tc-pill tc-pill--danger">Past due · ' + esc(niceDate(dateStr)) + "</span>";
-    if (d === 0) return '<span class="tc-pill tc-pill--warning">Due today</span>';
-    if (d <= 2) return '<span class="tc-pill tc-pill--warning">' + esc(label) + "</span>";
-    return '<span class="tc-pill">' + esc(label) + "</span>";
+  // "Dec 18, 5:00 PM"
+  function dueText(dueAt) {
+    var d = dueDate(dueAt);
+    if (!d || isNaN(d)) return "";
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " +
+      d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+
+  // for <input type="datetime-local">: "2026-12-18T17:00"
+  function toLocalInput(dueAt) {
+    return dueAt ? String(dueAt).replace(" ", "T").slice(0, 16) : "";
+  }
+
+  function policyText(t) {
+    if (t.late_policy === "reject") return "No late work";
+    if (t.late_policy === "accept") return "Late work accepted";
+    return "Late: −" + Number(t.late_penalty_pct || 0) + "%/day";
+  }
+
+  function duePill(t) {
+    if (!t.due_at) return '<span class="tc-pill">No due date</span>';
+    var d = dueDate(t.due_at);
+    var hours = (d - new Date()) / 3600000;
+    if (t.closed_at || hours < 0) return '<span class="tc-pill tc-pill--danger">Closed · ' + esc(dueText(t.due_at)) + "</span>";
+    if (hours <= 48) return '<span class="tc-pill tc-pill--warning">Due ' + esc(dueText(t.due_at)) + "</span>";
+    return '<span class="tc-pill">Due ' + esc(dueText(t.due_at)) + "</span>";
   }
 
   function points(value) {
@@ -173,14 +193,14 @@
     return state.tasks
       .filter(function (t) { return String(t.classroom_id) === String(id); })
       .sort(function (a, b) {
-        // upcoming, then past due, then no date
-        if (!a.due_date && !b.due_date) return b.id - a.id;
-        if (!a.due_date) return 1;
-        if (!b.due_date) return -1;
-        var da = daysUntil(a.due_date);
-        var db = daysUntil(b.due_date);
-        if ((da < 0) !== (db < 0)) return da < 0 ? 1 : -1;
-        return da < 0 ? db - da : da - db;
+        // open ones by deadline, then closed ones newest first, then no date
+        if (!a.due_at && !b.due_at) return b.id - a.id;
+        if (!a.due_at) return 1;
+        if (!b.due_at) return -1;
+        var ca = Boolean(a.closed_at);
+        var cb = Boolean(b.closed_at);
+        if (ca !== cb) return ca ? 1 : -1;
+        return ca ? (a.due_at < b.due_at ? 1 : -1) : (a.due_at < b.due_at ? -1 : 1);
       });
   }
 
@@ -246,9 +266,9 @@
             '<button type="button" class="btn" data-tc-clear-search>Clear search</button>'
           )
         : emptyState(
-            "You have no classes yet",
-            "Create a class, then share its code so students can join.",
-            '<button type="button" class="btn-primary" data-tc-create>' + icon("plus") + "Create your first class</button>"
+            "No classes assigned to you yet",
+            "An admin sets up classes and assigns a teacher. Once you're assigned, the class shows up here.",
+            ""
           );
       return;
     }
@@ -290,7 +310,7 @@
   function renderDetail(c) {
     $("tc-crumb-current").textContent = c.title;
 
-    var meta = [c.subject, c.section].filter(Boolean).map(esc).join(" · ");
+    var meta = [c.subject, c.section, c.term].filter(Boolean).map(esc).join(" · ");
     $("tc-banner").innerHTML =
       '<div class="tc-banner-main">' +
       (meta ? '<p class="tc-eyebrow">' + meta + "</p>" : "") +
@@ -304,7 +324,6 @@
       "</div>" +
       '<div class="tc-banner-actions">' +
       '  <button type="button" class="btn" data-tc-edit-class>' + icon("edit") + "Edit</button>" +
-      '  <button type="button" class="btn tc-btn-danger" data-tc-delete-class>' + icon("trash") + "Delete class</button>" +
       "</div>";
 
     var tasks = classTasks(c.id);
@@ -315,6 +334,7 @@
     renderStream(c);
     renderClasswork(c, tasks);
     renderPeople(c, people);
+    renderGradebook(c);
     showTab(state.tab, false);
   }
 
@@ -347,10 +367,11 @@
       '    <h4 class="tc-field--full">New task for ' + esc(c.title) + "</h4>" +
       '    <div class="tc-field tc-field--full"><label for="tc-task-title">Title</label>' +
       '      <input id="tc-task-title" name="title" maxlength="150" required placeholder="e.g. Lab exercise 3" /></div>' +
-      '    <div class="tc-field"><label for="tc-task-due">Due date <span class="tc-optional">optional</span></label>' +
-      '      <input id="tc-task-due" name="due_date" type="date" /></div>' +
+      '    <div class="tc-field"><label for="tc-task-due">Deadline</label>' +
+      '      <input id="tc-task-due" name="due_at" type="datetime-local" required /></div>' +
       '    <div class="tc-field"><label for="tc-task-max">Points</label>' +
       '      <input id="tc-task-max" name="max_score" type="number" min="1" max="1000" step="1" value="100" required /></div>' +
+      latePolicyFields("tc-task", { late_policy: "penalty", late_penalty_pct: 10 }) +
       '    <div class="tc-field tc-field--full"><label for="tc-task-desc">Instructions</label>' +
       '      <textarea id="tc-task-desc" name="description" rows="4" required placeholder="What should students submit?"></textarea></div>' +
       '    <div class="tc-field tc-field--full"><span class="tc-label" id="tc-task-files-label">Files for students <span class="tc-optional">optional</span></span>' +
@@ -411,7 +432,7 @@
               '<li class="tc-task">' +
               '  <div class="tc-task-main">' +
               '    <h4 class="tc-task-title">' + esc(t.title) + "</h4>" +
-              '    <div class="tc-task-meta">' + duePill(t.due_date) + '<span class="tc-pill">' + esc(points(t.max_score)) + "</span></div>" +
+              '    <div class="tc-task-meta">' + duePill(t) + '<span class="tc-pill">' + esc(policyText(t)) + '</span><span class="tc-pill">' + esc(points(t.max_score)) + "</span></div>" +
               '    <p class="tc-task-desc">' + esc(t.description) + "</p>" +
               (window.classroomTasks ? window.classroomTasks.attachmentsHtml(t, "Files for students") : "") +
               "  </div>" +
@@ -478,6 +499,104 @@
       body;
   }
 
+  // the late rule for a task. the server applies it; the form only sets it
+  function latePolicyFields(prefix, t) {
+    var policy = t.late_policy || "penalty";
+    var opt = function (value, label) {
+      return '<option value="' + value + '"' + (policy === value ? " selected" : "") + ">" + label + "</option>";
+    };
+    return (
+      '<div class="tc-field"><label for="' + prefix + '-policy">Late work</label>' +
+      '<select id="' + prefix + '-policy" name="late_policy">' +
+      opt("penalty", "Accept with a penalty") + opt("accept", "Accept, no penalty") + opt("reject", "Don't accept") +
+      "</select></div>" +
+      '<div class="tc-field"><label for="' + prefix + '-pct">Penalty per day late (%)</label>' +
+      '<input id="' + prefix + '-pct" name="late_penalty_pct" type="number" min="0" max="100" step="1" value="' +
+      esc(String(t.late_penalty_pct != null ? Number(t.late_penalty_pct) : 10)) + '" /></div>'
+    );
+  }
+
+  // rendering: gradebook (students x assignments, from api/gradebook.php)
+
+  var gradebookSeq = 0;
+
+  function gradebookCell(w, a, student) {
+    if (!w) return '<td class="gb-cell gb-cell--none">–</td>';
+    var label = w.status_label;
+    var detail = "";
+    if (w.status === "graded") {
+      label = (Number.isInteger(w.score) ? w.score : w.score.toFixed(1)) + "/" + Number(w.max_score);
+      if (w.penalty_pct > 0) detail = "−" + w.penalty_pct + "% late";
+    } else if (w.status === "submitted") {
+      detail = w.is_late ? w.days_late + "d late" : "to grade";
+    }
+    var excuse = (w.status === "assigned" || w.status === "missing")
+      ? '<button type="button" class="gb-excuse" data-tc-excuse="' + esc(a.task_id + ":" + student.student_id) +
+        '" data-tc-name="' + esc(student.name) + '" aria-label="Excuse ' + esc(student.name) + " from " + esc(a.title) + '">Excuse</button>'
+      : "";
+    var cls = "gb-cell gb-cell--" + w.status + (w.is_late ? " gb-cell--late" : "");
+    return (
+      '<td class="' + cls + '" title="' + esc(student.name + " · " + a.title + ": " + w.status_label) + '">' +
+      '<span class="gb-value">' + esc(label) + "</span>" +
+      (detail ? '<span class="gb-detail">' + esc(detail) + "</span>" : "") +
+      excuse +
+      "</td>"
+    );
+  }
+
+  function renderGradebook(c) {
+    var panel = $("tc-panel-gradebook");
+    var seq = ++gradebookSeq;
+    if (!panel.innerHTML) panel.innerHTML = '<p class="section-note">Loading the gradebook…</p>';
+    getJson(GRADEBOOK_API + "?view=class&class_id=" + encodeURIComponent(c.id))
+      .then(function (data) {
+        if (seq !== gradebookSeq) return;
+        var atRisk = data.students.filter(function (s) { return s.at_risk.length; }).length;
+        $("tc-count-gradebook").textContent = atRisk ? String(atRisk) : "";
+        var head =
+          '<div class="tc-panel-head"><div><h3>Gradebook</h3>' +
+          '<p class="section-note">Every status here is set by the system: deadlines close on time, unsubmitted work becomes ' +
+          "Missing (0%), late penalties come off automatically. Standing = average of graded and missing work.</p></div></div>";
+        if (!data.students.length || !data.assignments.length) {
+          panel.innerHTML = head + emptyState(
+            data.students.length ? "No assignments yet" : "No students yet",
+            data.students.length ? "Assign work in Classwork and it appears here for every student." : "Students appear here once they join with the class code.",
+            "");
+          return;
+        }
+        var cols = data.assignments.map(function (a) {
+          return '<th scope="col" class="gb-col"><span class="gb-col-title">' + esc(a.title) + "</span>" +
+            '<span class="gb-col-due">' + (a.closed ? "Closed" : "Due") + " " + esc(dueText(a.due_at) || "—") + "</span></th>";
+        }).join("");
+        var rows = data.students.map(function (s) {
+          var risk = s.at_risk.length
+            ? '<span class="gb-risk" title="' + esc(s.at_risk.join(" · ")) + '">At risk</span>' +
+              '<span class="gb-risk-why">' + esc(s.at_risk.join(" · ")) + "</span>"
+            : "";
+          return (
+            '<tr class="' + (s.at_risk.length ? "gb-row--risk" : "") + '">' +
+            '<th scope="row" class="gb-name">' + esc(s.name) + "</th>" +
+            '<td class="gb-standing"><strong>' + (s.average == null ? "—" : esc(s.average) + "%") + "</strong>" +
+            (s.missing ? '<span class="gb-detail">' + plural(s.missing, "missing", "missing") + "</span>" : "") + risk + "</td>" +
+            data.assignments.map(function (a) { return gradebookCell(s.work[a.task_id], a, s); }).join("") +
+            "</tr>"
+          );
+        }).join("");
+        panel.innerHTML = head +
+          '<div class="gb-legend" aria-hidden="true">' +
+          '<span class="gb-key gb-cell--graded">Graded</span><span class="gb-key gb-cell--submitted">Turned in</span>' +
+          '<span class="gb-key gb-cell--assigned">Assigned</span><span class="gb-key gb-cell--missing">Missing</span>' +
+          '<span class="gb-key gb-cell--excused">Excused</span></div>' +
+          '<div class="table-wrapper gb-wrap"><table class="gb-table">' +
+          '<caption class="sr-only">Gradebook for ' + esc(data.class.title) + "</caption>" +
+          '<thead><tr><th scope="col" class="gb-name">Student</th><th scope="col">Standing</th>' + cols + "</tr></thead>" +
+          "<tbody>" + rows + "</tbody></table></div>";
+      })
+      .catch(function (err) {
+        if (seq === gradebookSeq) panel.innerHTML = emptyState("Could not load the gradebook", err.message, "");
+      });
+  }
+
   // navigation
 
   function openClass(id, tab) {
@@ -499,7 +618,7 @@
 
   function showTab(name, focus) {
     state.tab = name;
-    ["stream", "classwork", "people"].forEach(function (t) {
+    TABS.forEach(function (t) {
       var tab = $("tc-tab-" + t);
       var panel = $("tc-panel-" + t);
       var on = t === name;
@@ -604,11 +723,14 @@
       action: "create_task",
       classroom_id: Number(state.openClassId),
       title: f.title.value.trim(),
-      due_date: f.due_date.value,
+      due_at: f.due_at.value,
+      late_policy: f.late_policy.value,
+      late_penalty_pct: f.late_penalty_pct.value,
       max_score: f.max_score.value,
       description: f.description.value.trim()
     };
     if (!data.title) return fieldError(form, f.title, "Give the task a title.");
+    if (!data.due_at) return fieldError(form, f.due_at, "Set a deadline. Work not turned in by then is marked Missing.");
     if (!(Number(data.max_score) >= 1)) return fieldError(form, f.max_score, "Points must be at least 1.");
     if (!data.description) return fieldError(form, f.description, "Add instructions so students know what to submit.");
     formError(form, "");
@@ -746,15 +868,16 @@
       .join("");
     openDialog({
       title: "Edit task",
-      subtitle: "Students see the changes right away. A new due date, new files or new instructions also notify them.",
+      subtitle: "Students see the changes right away. A later deadline reopens a closed task: Missing work becomes Assigned again.",
       saveLabel: "Save changes",
       fieldsHtml:
         '<div class="tc-field tc-field--full"><label for="tc-e-title">Title</label>' +
         '<input id="tc-e-title" maxlength="150" required value="' + esc(t.title) + '" /></div>' +
-        '<div class="tc-field"><label for="tc-e-due">Due date <span class="tc-optional">optional</span></label>' +
-        '<input id="tc-e-due" type="date" value="' + esc(t.due_date || "") + '" /></div>' +
+        '<div class="tc-field"><label for="tc-e-due">Deadline</label>' +
+        '<input id="tc-e-due" type="datetime-local" required value="' + esc(toLocalInput(t.due_at)) + '" /></div>' +
         '<div class="tc-field"><label for="tc-e-max">Points</label>' +
         '<input id="tc-e-max" type="number" min="1" max="1000" step="1" required value="' + esc(String(Number(t.max_score) || 100)) + '" /></div>' +
+        latePolicyFields("tc-e", t) +
         '<div class="tc-field tc-field--full"><label for="tc-e-desc">Instructions</label>' +
         '<textarea id="tc-e-desc" rows="4" required>' + esc(t.description) + "</textarea></div>" +
         (files.length
@@ -769,6 +892,7 @@
         var maxScore = $("tc-e-max").value;
         var description = $("tc-e-desc").value.trim();
         if (!title) return dialogFail("Give the task a title.");
+        if (!$("tc-e-due").value) return dialogFail("Set a deadline.");
         if (!(Number(maxScore) >= 1)) return dialogFail("Points must be at least 1.");
         if (!description) return dialogFail("Add instructions so students know what to submit.");
 
@@ -776,7 +900,9 @@
           action: "update_task",
           id: Number(t.id),
           title: title,
-          due_date: $("tc-e-due").value,
+          due_at: $("tc-e-due").value,
+          late_policy: $("tc-e-policy").value,
+          late_penalty_pct: $("tc-e-pct").value,
           max_score: maxScore,
           description: description
         };
@@ -874,8 +1000,6 @@
     if (!section || section.dataset.tcBound) return;
     section.dataset.tcBound = "1";
 
-    $("tc-create-btn").addEventListener("click", createClassDialog);
-
     $("tc-search").addEventListener("input", function (e) {
       var q = e.target.value.trim();
       clearTimeout(state.searchTimer);
@@ -957,6 +1081,23 @@
         );
       }
 
+      if (el.hasAttribute("data-tc-excuse") && c) {
+        var parts = el.getAttribute("data-tc-excuse").split(":");
+        return confirmDialog(
+          "Excuse " + el.getAttribute("data-tc-name") + "?",
+          "This assignment won't count toward their standing, and it can't be marked Missing.",
+          "Excuse",
+          function () {
+            return post(TASK_API, { action: "excuse_work", task_id: Number(parts[0]), student_id: Number(parts[1]) }).then(function () {
+              closeDialog();
+              toast("Excused.");
+              syncOtherPages();
+              return loadAll();
+            });
+          }
+        );
+      }
+
       if (el.hasAttribute("data-tc-review")) {
         if (window.classroomTasks) window.classroomTasks.showSubmissions(el.getAttribute("data-tc-review"));
         var link = document.querySelector('.primary-nav a[href="#teacher-submissions"]');
@@ -977,7 +1118,7 @@
 
     // arrow keys between tabs
     section.querySelector(".tc-tabs").addEventListener("keydown", function (e) {
-      var order = ["stream", "classwork", "people"];
+      var order = TABS;
       var i = order.indexOf(state.tab);
       if (e.key === "ArrowRight") i = (i + 1) % order.length;
       else if (e.key === "ArrowLeft") i = (i + order.length - 1) % order.length;
@@ -1000,6 +1141,14 @@
       }
     });
   }
+
+  // other pages (the teacher home) open a class on a given tab: the next visit to this page shows it
+  window.teacherClassroom = {
+    preselect: function (classId, tab) {
+      state.openClassId = String(classId);
+      state.tab = TABS.indexOf(tab) === -1 ? "stream" : tab;
+    }
+  };
 
   // load when the teacher opens the page and refresh every visit (grades might've changed). keeps the open class
   document.addEventListener("section:shown", function (e) {

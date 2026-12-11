@@ -1,0 +1,361 @@
+<?php
+// what the class rules have decided, shaped for each role's home screen. read-only:
+// every status and score here was set by the rules (includes/assignment_rules.php),
+// the deadline sweep, or the teacher's grade, never by the student.
+//   GET ?view=student                 my classes: standing, Due soon / Missing / Returned
+//   GET ?view=teacher                 my classes: Needs grading, At risk, Upcoming deadlines
+//   GET ?view=class&class_id=N        one class's gradebook: students x assignments (teacher/admin)
+//   GET ?view=admin                   every class: on-time rate, missing, at risk (reports.view)
+//   POST {action: 'run_sweep'}        run the deadline sweep now (classes.manage)
+ob_start();
+ini_set('display_errors', '0');
+
+require __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/db.php';
+require __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/permissions.php';
+require_once __DIR__ . '/../includes/deadline_sweep.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+
+function reply($data, $code = 200)
+{
+    if (ob_get_length()) {
+        ob_clean();
+    }
+    http_response_code($code);
+    echo json_encode($data);
+    exit;
+}
+
+function rows($conn, string $sql, string $types = '', array $params = []): array
+{
+    $stmt = mysqli_prepare($conn, $sql);
+    if ($types !== '') {
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+    }
+    mysqli_stmt_execute($stmt);
+    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+}
+
+// one piece of work as the screens show it
+function work_item(array $r): array
+{
+    return [
+        'task_id'       => (int) $r['task_id'],
+        'title'         => $r['title'],
+        'classroom_id'  => (int) $r['classroom_id'],
+        'class_title'   => $r['class_title'] ?? null,
+        'due_at'        => $r['due_at'],
+        'late_policy'   => $r['late_policy'],
+        'status'        => $r['status'],
+        'status_label'  => submission_status_label($r['status'], (bool) $r['is_late']),
+        'is_late'       => (bool) $r['is_late'],
+        'days_late'     => (int) $r['days_late'],
+        'raw_score'     => $r['raw_score'] === null ? null : (float) $r['raw_score'],
+        'penalty_pct'   => (float) $r['penalty_pct'],
+        'score'         => $r['score'] === null ? null : (float) $r['score'],
+        'max_score'     => (float) $r['max_score'],
+        'feedback'      => $r['feedback'],
+        'submission_id' => (int) $r['submission_id'],
+        'submitted_at'  => $r['submitted_at'],
+        'graded_at'     => $r['graded_at'],
+    ];
+}
+
+const WORK_COLUMNS = 'cs.id AS submission_id, cs.status, cs.is_late, cs.days_late, cs.raw_score, cs.penalty_pct,
+                      cs.score, cs.feedback, cs.submitted_at, cs.graded_at,
+                      ct.id AS task_id, ct.title, ct.due_at, ct.late_policy, ct.max_score, ct.closed_at,
+                      c.id AS classroom_id, c.title AS class_title';
+
+// classes a teacher runs (admins: every class)
+function teacher_class_ids($conn, array $user): array
+{
+    if (in_array($user['role'], ['admin', 'super_admin'], true)) {
+        return array_map('intval', array_column(rows($conn, 'SELECT id FROM classrooms'), 'id'));
+    }
+    return array_map('intval', array_column(
+        rows($conn, 'SELECT id FROM classrooms WHERE teacher_id = ?', 'i', [(int) $user['id']]), 'id'));
+}
+
+function student_view($conn, int $userId): array
+{
+    $now = db_now($conn);
+    $classes = rows($conn,
+        'SELECT c.id, c.title, c.subject, c.section, c.term, c.class_code, u.display_name AS teacher_name
+         FROM classrooms c
+         INNER JOIN classroom_members cm ON cm.classroom_id = c.id AND cm.student_id = ?
+         LEFT JOIN users u ON u.id = c.teacher_id
+         ORDER BY c.title', 'i', [$userId]);
+    $work = rows($conn,
+        'SELECT ' . WORK_COLUMNS . '
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
+         WHERE cs.student_id = ?
+         ORDER BY ct.due_at IS NULL, ct.due_at', 'i', [$userId]);
+
+    $byClass = [];
+    foreach ($work as $r) {
+        $byClass[(int) $r['classroom_id']][] = $r;
+    }
+
+    $out = [];
+    $totals = ['due_soon' => 0, 'missing' => 0, 'returned' => 0, 'at_risk_classes' => 0];
+    foreach ($classes as $c) {
+        $rows = $byClass[(int) $c['id']] ?? [];
+        $standing = standing_from_rows($rows);
+        $dueSoon = $missing = $returned = [];
+        foreach ($rows as $r) {
+            $item = work_item($r);
+            $timing = submission_timing($r['due_at'], $now, $r['late_policy']);
+            $item['can_submit'] = in_array($r['status'], ['assigned', 'missing', 'submitted'], true)
+                && $timing['state'] !== 'closed';
+            if ($r['status'] === 'assigned') {
+                $dueSoon[] = $item;
+            } elseif ($r['status'] === 'missing') {
+                $missing[] = $item;
+            } elseif ($r['status'] === 'graded') {
+                $returned[] = $item;
+            }
+        }
+        usort($returned, fn ($a, $b) => strcmp((string) $b['graded_at'], (string) $a['graded_at']));
+        $reasons = at_risk_reasons($standing);
+        $totals['due_soon'] += count($dueSoon);
+        $totals['missing']  += count($missing);
+        $totals['returned'] += count($returned);
+        $totals['at_risk_classes'] += $reasons ? 1 : 0;
+        $out[] = [
+            'id'           => (int) $c['id'],
+            'title'        => $c['title'],
+            'subject'      => $c['subject'],
+            'section'      => $c['section'],
+            'term'         => $c['term'],
+            'class_code'   => $c['class_code'],
+            'teacher_name' => $c['teacher_name'],
+            'standing'     => $standing,
+            'at_risk'      => $reasons,
+            'due_soon'     => $dueSoon,
+            'missing'      => $missing,
+            'returned'     => array_slice($returned, 0, 5),
+        ];
+    }
+    return ['now' => $now, 'classes' => $out, 'totals' => $totals];
+}
+
+function teacher_view($conn, array $user): array
+{
+    $ids = teacher_class_ids($conn, $user);
+    if (!$ids) {
+        return ['classes' => [], 'needs_grading' => [], 'at_risk' => [], 'upcoming' => []];
+    }
+    $in = implode(',', $ids);   // integers only
+
+    $classes = rows($conn,
+        "SELECT c.id, c.title, c.section, c.term, c.class_code,
+                (SELECT COUNT(*) FROM classroom_members cm WHERE cm.classroom_id = c.id) AS students
+         FROM classrooms c WHERE c.id IN ($in) ORDER BY c.title");
+
+    $needsGrading = array_map(function ($r) {
+        return work_item($r) + ['student_id' => (int) $r['student_id'], 'student_name' => $r['student_name']];
+    }, rows($conn,
+        'SELECT ' . WORK_COLUMNS . ", cs.student_id, u.display_name AS student_name
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
+         INNER JOIN users u ON u.id = cs.student_id
+         WHERE c.id IN ($in) AND cs.status = 'submitted'
+         ORDER BY cs.submitted_at"));
+
+    $atRisk = [];
+    foreach ($classes as $c) {
+        foreach (class_standings($conn, (int) $c['id']) as $s) {
+            if ($s['at_risk']) {
+                $atRisk[] = $s + ['classroom_id' => (int) $c['id'], 'class_title' => $c['title']];
+            }
+        }
+    }
+    usort($atRisk, fn ($a, $b) => [$b['missing'], $a['average'] ?? 101] <=> [$a['missing'], $b['average'] ?? 101]);
+
+    $upcoming = array_map(function ($r) {
+        return [
+            'task_id'      => (int) $r['id'],
+            'title'        => $r['title'],
+            'classroom_id' => (int) $r['classroom_id'],
+            'class_title'  => $r['class_title'],
+            'due_at'       => $r['due_at'],
+            'late_policy'  => $r['late_policy'],
+            'turned_in'    => (int) $r['turned_in'],
+            'assigned'     => (int) $r['assigned'],
+            'students'     => (int) $r['students'],
+        ];
+    }, rows($conn,
+        "SELECT ct.id, ct.title, ct.classroom_id, c.title AS class_title, ct.due_at, ct.late_policy,
+                SUM(cs.status IN ('submitted','graded')) AS turned_in,
+                SUM(cs.status = 'assigned') AS assigned,
+                SUM(cs.status <> 'excused') AS students
+         FROM classroom_tasks ct
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
+         LEFT JOIN classroom_submissions cs ON cs.task_id = ct.id
+         WHERE c.id IN ($in) AND ct.closed_at IS NULL
+         GROUP BY ct.id
+         ORDER BY ct.due_at IS NULL, ct.due_at
+         LIMIT 10"));
+
+    return [
+        'classes'       => array_map(fn ($c) => ['id' => (int) $c['id'], 'students' => (int) $c['students']] + $c, $classes),
+        'needs_grading' => $needsGrading,
+        'at_risk'       => $atRisk,
+        'upcoming'      => $upcoming,
+    ];
+}
+
+function class_view($conn, array $user, int $classId): array
+{
+    if (!in_array($classId, teacher_class_ids($conn, $user), true)) {
+        reply(['ok' => false, 'message' => 'Class not found or not yours.'], 404);
+    }
+    $class = rows($conn,
+        'SELECT c.id, c.title, c.subject, c.section, c.term, c.class_code, u.display_name AS teacher_name
+         FROM classrooms c LEFT JOIN users u ON u.id = c.teacher_id WHERE c.id = ?', 'i', [$classId])[0];
+    $assignments = array_map(fn ($r) => [
+        'task_id'     => (int) $r['id'],
+        'title'       => $r['title'],
+        'due_at'      => $r['due_at'],
+        'late_policy' => $r['late_policy'],
+        'late_penalty_pct' => (int) $r['late_penalty_pct'],
+        'max_score'   => (float) $r['max_score'],
+        'closed'      => $r['closed_at'] !== null,
+    ], rows($conn,
+        'SELECT id, title, due_at, late_policy, late_penalty_pct, max_score, closed_at
+         FROM classroom_tasks WHERE classroom_id = ? ORDER BY due_at IS NULL, due_at, id', 'i', [$classId]));
+
+    $cells = [];
+    foreach (rows($conn,
+        'SELECT ' . WORK_COLUMNS . ', cs.student_id
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
+         WHERE c.id = ?', 'i', [$classId]) as $r) {
+        $cells[(int) $r['student_id']][(int) $r['task_id']] = work_item($r);
+    }
+
+    $students = [];
+    foreach (class_standings($conn, $classId) as $s) {
+        $students[] = $s + ['work' => (object) ($cells[$s['student_id']] ?? [])];
+    }
+    return ['class' => $class, 'assignments' => $assignments, 'students' => $students];
+}
+
+function admin_view($conn): array
+{
+    $classes = rows($conn,
+        "SELECT c.id, c.title, c.subject, c.section, c.term, c.class_code, c.teacher_id,
+                u.display_name AS teacher_name,
+                (SELECT COUNT(*) FROM classroom_members cm WHERE cm.classroom_id = c.id) AS students,
+                (SELECT COUNT(*) FROM classroom_tasks ct WHERE ct.classroom_id = c.id) AS assignments,
+                (SELECT SUM(cs.status IN ('submitted','graded') AND cs.is_late = 0)
+                   FROM classroom_submissions cs INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                  WHERE ct.classroom_id = c.id AND ct.closed_at IS NOT NULL) AS on_time,
+                (SELECT SUM(cs.status <> 'excused')
+                   FROM classroom_submissions cs INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                  WHERE ct.classroom_id = c.id AND ct.closed_at IS NOT NULL) AS closed_work,
+                (SELECT SUM(cs.status = 'missing')
+                   FROM classroom_submissions cs INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                  WHERE ct.classroom_id = c.id) AS missing
+         FROM classrooms c LEFT JOIN users u ON u.id = c.teacher_id
+         ORDER BY c.title");
+
+    $totals = ['classes' => count($classes), 'students' => 0, 'missing' => 0, 'at_risk' => 0, 'on_time_pct' => null];
+    $onTime = $closedWork = 0;
+    $out = [];
+    foreach ($classes as $c) {
+        $atRisk = count(array_filter(class_standings($conn, (int) $c['id']), fn ($s) => (bool) $s['at_risk']));
+        $closed = (int) $c['closed_work'];
+        $out[] = [
+            'id'           => (int) $c['id'],
+            'title'        => $c['title'],
+            'subject'      => $c['subject'],
+            'section'      => $c['section'],
+            'term'         => $c['term'],
+            'class_code'   => $c['class_code'],
+            'teacher_id'   => (int) $c['teacher_id'],
+            'teacher_name' => $c['teacher_name'],
+            'students'     => (int) $c['students'],
+            'assignments'  => (int) $c['assignments'],
+            'on_time_pct'  => $closed > 0 ? round((int) $c['on_time'] / $closed * 100) : null,
+            'missing'      => (int) $c['missing'],
+            'at_risk'      => $atRisk,
+        ];
+        $totals['students'] += (int) $c['students'];
+        $totals['missing']  += (int) $c['missing'];
+        $totals['at_risk']  += $atRisk;
+        $onTime += (int) $c['on_time'];
+        $closedWork += $closed;
+    }
+    $totals['on_time_pct'] = $closedWork > 0 ? round($onTime / $closedWork * 100) : null;
+    $teachers = rows($conn,
+        "SELECT id, display_name AS name FROM users WHERE role = 'teacher' AND status = 'active' ORDER BY display_name");
+    $last = rows($conn, "SELECT setting_value FROM app_settings WHERE setting_key = 'last_sweep_at'");
+    return ['classes' => $out, 'totals' => $totals,
+        'teachers' => array_map(fn ($t) => ['id' => (int) $t['id'], 'name' => $t['name']], $teachers),
+        'last_sweep_at' => $last[0]['setting_value'] ?? null];
+}
+
+try {
+    $user = api_user();
+    ensure_class_rules_schema($conn);
+
+    // the admin's "Run deadline check now": the same sweep the scheduler runs
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $in = json_decode(file_get_contents('php://input'), true);
+        if (($in['action'] ?? '') !== 'run_sweep') {
+            reply(['ok' => false, 'message' => 'Unknown action.'], 400);
+        }
+        $denied = permission_denied($user, 'classes.manage');
+        if ($denied !== null) {
+            reply(['ok' => false, 'message' => $denied], 403);
+        }
+        $summary = run_deadline_sweep($conn);
+        mysqli_query($conn, "INSERT INTO app_settings (setting_key, setting_value) VALUES ('last_sweep_at', NOW())
+                             ON DUPLICATE KEY UPDATE setting_value = NOW()");
+        reply(['ok' => true, 'summary' => $summary, 'message' => $summary['skipped']
+            ? 'A check is already running. Try again in a moment.'
+            : 'Deadline check done: closed ' . $summary['closed'] . ' assignment(s), marked ' . $summary['missing']
+              . ' missing, ' . $summary['at_risk'] . ' student(s) at risk.']);
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+        reply(['ok' => false, 'message' => 'Method not allowed.'], 405);
+    }
+    maybe_run_deadline_sweep($conn);   // what we show is never older than the last minute
+
+    $role = (string) $user['role'];
+    $view = (string) ($_GET['view'] ?? '');
+
+    if ($view === 'student') {
+        if ($role !== 'student') {
+            reply(['ok' => false, 'message' => 'This view is for students.'], 403);
+        }
+        reply(['ok' => true] + student_view($conn, (int) $user['id']));
+    }
+    if ($view === 'teacher' || $view === 'class') {
+        if (!in_array($role, ['teacher', 'admin', 'super_admin'], true)) {
+            reply(['ok' => false, 'message' => 'This view is for teachers.'], 403);
+        }
+        reply(['ok' => true] + ($view === 'teacher'
+            ? teacher_view($conn, $user)
+            : class_view($conn, $user, (int) ($_GET['class_id'] ?? 0))));
+    }
+    if ($view === 'admin') {
+        $denied = permission_denied($user, 'reports.view');
+        if ($denied !== null) {
+            reply(['ok' => false, 'message' => $denied], 403);
+        }
+        reply(['ok' => true] + admin_view($conn));
+    }
+    reply(['ok' => false, 'message' => 'Unknown view.'], 400);
+} catch (Throwable $e) {
+    error_log('api/gradebook.php error: ' . $e->getMessage());
+    reply(['ok' => false, 'message' => 'Server error.'], 500);
+}
