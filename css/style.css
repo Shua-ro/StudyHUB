@@ -6663,3 +6663,306 @@ body:has(#assistant) #app {
 .sh-classes > .content-card {
   margin-top: 0;
 }
+/* ==========================================================================
+   TEACHER UI POLISH (strictly scoped to teacher views)
+   ========================================================================== */
+
+#teacher-dashboard > .page-head.th-page-head {
+  align-items: flex-end;
+  margin-bottom: var(--space-5);
+}
+
+.th-eyebrow {
+  margin-bottom: 4px;
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.th-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* 4-card KPI strip */
+.th-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.th-stat {
+  position: relative;
+  padding: var(--space-4);
+  transition:
+    border-color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.th-stat-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.th-stat-top .stat-icon {
+  margin-bottom: 0;
+  flex: none;
+}
+
+.th-stat-top h3 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.th-stat strong {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.th-icon--info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.th-icon--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.th-icon--warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.th-stat.is-active {
+  border-color: color-mix(in srgb, var(--info) 45%, var(--border));
+}
+
+.th-stat.is-alert {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+}
+
+.th-stat.is-alert strong {
+  color: var(--danger);
+}
+
+/* Dashboard cards */
+#teacher-dashboard .th-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-5);
+}
+
+.th-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.th-card-head h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.th-card-head .section-note {
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+
+/* Action items inside Today cards */
+#teacher-dashboard .th-item {
+  padding: var(--space-3) var(--space-2);
+  margin-inline: calc(var(--space-2) * -1);
+  border-radius: var(--r-md);
+  transition: background var(--t-fast) var(--ease);
+}
+
+#teacher-dashboard .th-item:hover {
+  background: var(--surface-hover);
+}
+
+#teacher-dashboard .th-item + .th-item {
+  border-top: 1px solid var(--border);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.th-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.th-avatar--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.th-item-main strong {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.th-item-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+
+.th-tag--ontime {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.th-deadline-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+#teacher-dashboard .th-progress {
+  width: 190px;
+  flex: none;
+}
+
+.th-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.th-progress-text strong {
+  color: var(--text);
+}
+
+.th-progress-pct {
+  color: var(--text-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.th-more-note {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--border);
+  text-align: center;
+}
+
+.th-empty-box {
+  display: grid;
+  place-items: center;
+  min-height: 92px;
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  text-align: center;
+}
+
+.th-empty-box .th-empty {
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+/* Teacher Classroom & sub-pages polish */
+#teacher-classroom .tc-card {
+  overflow: hidden;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+#teacher-classroom .tc-card:hover {
+  transform: translateY(-2px);
+}
+
+#teacher-classroom .tc-card-head {
+  position: relative;
+  border-top: 3px solid var(--brand);
+  border-radius: 0;
+}
+
+#teacher-classroom .tc-banner {
+  border-left: 4px solid var(--brand);
+}
+
+#teacher-students > h2,
+#teacher-submissions > h2,
+#teacher-feedback > h2,
+#teacher-analytics > h2 {
+  margin-bottom: var(--space-2);
+}
+
+#teacher-students > .section-note {
+  margin-bottom: var(--space-4);
+}
+
+#teacher-submissions .content-card,
+#teacher-feedback .content-card,
+#teacher-analytics .content-card {
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 1024px) {
+  .th-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  #teacher-dashboard > .page-head.th-page-head {
+    align-items: stretch;
+  }
+
+  .th-quick-actions {
+    width: 100%;
+  }
+
+  .th-quick-actions > * {
+    flex: 1;
+  }
+
+  .th-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  #teacher-dashboard .th-item {
+    flex-wrap: wrap;
+  }
+
+  #teacher-dashboard .th-progress {
+    width: 100%;
+  }
+}

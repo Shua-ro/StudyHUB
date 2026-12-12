@@ -876,27 +876,96 @@ function asset(string $path): string
         aria-labelledby="teacher-dashboard-title"
         hidden
       >
-        <header class="page-head">
+        <header class="page-head th-page-head">
           <div>
+            <p class="th-eyebrow" id="th-today-date">Teacher Workspace</p>
             <h2 id="teacher-dashboard-title">Today</h2>
             <p class="page-sub">What your classes need from you. Deadlines close and missing work is marked automatically.</p>
           </div>
+          <div class="th-quick-actions">
+            <button type="button" class="btn" data-th-nav="teacher-classroom">
+              <svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg>
+              <span>Classrooms</span>
+            </button>
+            <button type="button" class="btn btn-primary" data-th-nav="teacher-submissions">
+              <svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg>
+              <span>Review submissions</span>
+            </button>
+          </div>
         </header>
+
         <div class="announcements" aria-label="Announcements"></div>
+
+        <!-- KPI strip populated by teacher_home.js -->
+        <div class="th-stats" id="th-stats" aria-live="polite">
+          <article class="stat-card th-stat" data-stat="grading">
+            <div class="th-stat-top">
+              <span class="stat-icon th-icon--info" aria-hidden="true"><svg class="icon"><use href="#i-inbox" /></svg></span>
+              <h3>Needs grading</h3>
+            </div>
+            <strong id="th-stat-grading">—</strong>
+            <small class="stat-sub" id="th-stat-grading-sub">Turned-in work waiting</small>
+          </article>
+
+          <article class="stat-card th-stat" data-stat="risk">
+            <div class="th-stat-top">
+              <span class="stat-icon th-icon--danger" aria-hidden="true"><svg class="icon"><use href="#i-alert" /></svg></span>
+              <h3>Students at risk</h3>
+            </div>
+            <strong id="th-stat-risk">—</strong>
+            <small class="stat-sub">2+ missing or &lt; 75% avg</small>
+          </article>
+
+          <article class="stat-card th-stat" data-stat="upcoming">
+            <div class="th-stat-top">
+              <span class="stat-icon th-icon--warning" aria-hidden="true"><svg class="icon"><use href="#i-clock" /></svg></span>
+              <h3>Open deadlines</h3>
+            </div>
+            <strong id="th-stat-upcoming">—</strong>
+            <small class="stat-sub">Active assignments</small>
+          </article>
+
+          <article class="stat-card th-stat" data-stat="classes">
+            <div class="th-stat-top">
+              <span class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#i-grid" /></svg></span>
+              <h3>Active classes</h3>
+            </div>
+            <strong id="th-stat-classes">—</strong>
+            <small class="stat-sub">Assigned to you</small>
+          </article>
+        </div>
+
         <div class="th-grid" id="teacher-home" aria-busy="true">
           <section class="content-card th-card" aria-labelledby="th-grading-title">
-            <h3 id="th-grading-title">Needs grading <span class="th-count" id="th-grading-count"></span></h3>
-            <p class="section-note">Work students turned in, oldest first.</p>
+            <div class="th-card-head">
+              <div>
+                <h3 id="th-grading-title">Needs grading <span class="th-count" id="th-grading-count"></span></h3>
+                <p class="section-note">Work students turned in, oldest first.</p>
+              </div>
+              <button type="button" class="btn tc-btn-sm" data-th-nav="teacher-submissions">View all</button>
+            </div>
             <div id="th-grading"></div>
           </section>
+
           <section class="content-card th-card" aria-labelledby="th-risk-title">
-            <h3 id="th-risk-title">Students at risk <span class="th-count th-count--danger" id="th-risk-count"></span></h3>
-            <p class="section-note">Flagged by the rules: 2 or more missing, or an average below 75%.</p>
+            <div class="th-card-head">
+              <div>
+                <h3 id="th-risk-title">Students at risk <span class="th-count th-count--danger" id="th-risk-count"></span></h3>
+                <p class="section-note">Flagged by the rules: 2 or more missing, or an average below 75%.</p>
+              </div>
+              <button type="button" class="btn tc-btn-sm" data-th-nav="teacher-students">Roster</button>
+            </div>
             <div id="th-risk"></div>
           </section>
+
           <section class="content-card th-card th-card--wide" aria-labelledby="th-upcoming-title">
-            <h3 id="th-upcoming-title">Upcoming deadlines</h3>
-            <p class="section-note">When a deadline passes, anyone who hasn't turned work in is marked Missing.</p>
+            <div class="th-card-head">
+              <div>
+                <h3 id="th-upcoming-title">Upcoming deadlines</h3>
+                <p class="section-note">When a deadline passes, anyone who hasn't turned work in is marked Missing.</p>
+              </div>
+              <button type="button" class="btn tc-btn-sm" data-th-nav="teacher-classroom">Manage classes</button>
+            </div>
             <div id="th-upcoming"></div>
           </section>
         </div>
