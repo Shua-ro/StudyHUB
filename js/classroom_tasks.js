@@ -1931,6 +1931,13 @@
     }
   };
 
+  document.addEventListener("click", function (e) {
+  var btn = e.target.closest("[data-sub-page]");
+  if (!btn) return;
+  subPage = Number(btn.getAttribute("data-sub-page")) || 1;
+  renderSubmissions(); // call your existing submissions render function
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     injectStyles();
     loadClassroomTasks();
@@ -1940,4 +1947,34 @@
       loadClassroomTasks();
     }, 650);
   });
+
+var subPage = 1;
+var SUB_PAGE_SIZE = 10;
+
+function paginateSubmissions(items, renderRowsFn) {
+  var total = items.length;
+  var totalPages = Math.max(1, Math.ceil(total / SUB_PAGE_SIZE));
+  if (subPage > totalPages) subPage = totalPages;
+  if (subPage < 1) subPage = 1;
+
+  var start = (subPage - 1) * SUB_PAGE_SIZE;
+  var slice = items.slice(start, start + SUB_PAGE_SIZE);
+
+  renderRowsFn(slice);
+
+  var pager = document.getElementById("teacher-submissions-pagination");
+  if (!pager) return;
+
+  if (total <= SUB_PAGE_SIZE) {
+    pager.innerHTML = "";
+    return;
+  }
+
+  pager.innerHTML =
+    '<button type="button" class="btn" data-sub-page="' + (subPage - 1) + '"' + (subPage <= 1 ? " disabled" : "") + ">Previous</button>" +
+    "<span>Page " + subPage + " of " + totalPages + " (" + total + " submissions)</span>" +
+    '<button type="button" class="btn" data-sub-page="' + (subPage + 1) + '"' + (subPage >= totalPages ? " disabled" : "") + ">Next</button>";
+}
+
+
 })();

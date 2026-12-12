@@ -1006,6 +1006,7 @@ function asset(string $path): string
               <tbody id="teacher-submission-rows"></tbody>
             </table>
           </div>
+          <div id="teacher-submissions-pagination" class="users-pagination" aria-label="Submission pages"></div>
         </div>
       </section>
       <section id="teacher-feedback" data-view="teacher" hidden>
