@@ -2,7 +2,7 @@
 // what the class rules have decided, shaped for each role's home screen. read-only:
 // every status and score here was set by the rules (includes/assignment_rules.php),
 // the deadline sweep, or the teacher's grade, never by the student.
-//   GET ?view=student                 my classes: standing, Due soon / Missing / Returned
+//   GET ?view=student                 my classes: standing, Due soon / Missing / Turned in / Returned
 //   GET ?view=teacher                 my classes: Needs grading, At risk, Upcoming deadlines
 //   GET ?view=class&class_id=N        one class's gradebook: students x assignments (teacher/admin)
 //   GET ?view=admin                   every class: on-time rate, missing, at risk (reports.view)
@@ -120,7 +120,7 @@ function student_view($conn, int $userId): array
     foreach ($classes as $c) {
         $rows = $byClass[(int) $c['id']] ?? [];
         $standing = standing_from_rows($rows);
-        $dueSoon = $missing = $returned = [];
+        $dueSoon = $missing = $returned = $turnedIn = [];
         foreach ($rows as $r) {
             $item = work_item($r);
             $timing = submission_timing($r['due_at'], $now, $r['late_policy']);
@@ -132,9 +132,12 @@ function student_view($conn, int $userId): array
                 $missing[] = $item;
             } elseif ($r['status'] === 'graded') {
                 $returned[] = $item;
+            } elseif ($r['status'] === 'submitted') {
+                $turnedIn[] = $item;   // turned in, waiting for the teacher's grade
             }
         }
         usort($returned, fn ($a, $b) => strcmp((string) $b['graded_at'], (string) $a['graded_at']));
+        usort($turnedIn, fn ($a, $b) => strcmp((string) $b['submitted_at'], (string) $a['submitted_at']));
         $reasons = at_risk_reasons($standing);
         $totals['due_soon'] += count($dueSoon);
         $totals['missing']  += count($missing);
@@ -153,6 +156,7 @@ function student_view($conn, int $userId): array
             'due_soon'     => $dueSoon,
             'missing'      => $missing,
             'returned'     => array_slice($returned, 0, 5),
+            'turned_in'    => array_slice($turnedIn, 0, 5),
         ];
     }
     return ['now' => $now, 'classes' => $out, 'totals' => $totals];

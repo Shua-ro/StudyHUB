@@ -1,11 +1,24 @@
-// student home (#dashboard): where each class stands for this student.
-//   per class: standing, at-risk warning, one to-do list (missing first, then due soon), latest grade
+// student home (#dashboard): the student's homework across their classes.
+//   left: one tile per class, then the homework table (missing, to do, turned in, graded)
+//   right: the one piece of homework to do next, and the standing in each class
 // the student can't change any of these: deadlines, Missing, late penalties and the standing
 // are decided on the server (includes/assignment_rules.php) and come from api/gradebook.php
 (function () {
   "use strict";
 
   var API = "api/gradebook.php?view=student";
+  var SOON_HOURS = 48;     // due within this: shown in the warning colour
+  var WEEK_HOURS = 168;    // due later than this: folded under "Later"
+  var GRADED_SHOWN = 3;    // most recent grades shown in the table
+  var TILE_TONES = 4;      // class tiles cycle through this many colours
+
+  var ICONS = {
+    todo: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    turned_in: '<path d="M5 12l5 5 9-10"/>',
+    missing: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+    closed: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    graded: '<path d="M4 20h16"/><path d="M6 16l4-11 4 11M7.5 12h5"/><path d="M17 8v6M14 11h6"/>'
+  };
 
   function $(id) {
     return document.getElementById(id);
@@ -21,13 +34,6 @@
     return value ? new Date(String(value).replace(" ", "T")) : null;
   }
 
-  function when(value) {
-    var d = toDate(value);
-    if (!d || isNaN(d)) return "No deadline";
-    return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + ", " +
-      d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  }
-
   function hoursLeft(value) {
     var d = toDate(value);
     return d ? (d - new Date()) / 3600000 : Infinity;
@@ -37,108 +43,196 @@
     return Number.isInteger(n) ? String(n) : Number(n).toFixed(1);
   }
 
-  // "today 6:14 PM", "tomorrow 6:14 PM", "Tue, Dec 15, 10:14 PM"
-  function dueText(value) {
+  // "Today, 6:14 PM", "Tomorrow, 6:14 PM", "Tue, Dec 15" (with the time when asked)
+  function dayText(value, withTime) {
     var d = toDate(value);
-    if (!d || isNaN(d)) return "no deadline";
-    var time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    var today = new Date();
+    if (!d || isNaN(d)) return "No deadline";
+    var now = new Date();
     var days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) -
-      new Date(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
-    if (days === 0) return "today " + time;
-    if (days === 1) return "tomorrow " + time;
-    if (days === -1) return "yesterday " + time;
-    return when(value);
+      new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    var day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday"
+      : d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    var clock = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return withTime || Math.abs(days) <= 1 ? day + ", " + clock : day;
   }
 
-  function turnInButton(w, label) {
-    return '<button type="button" class="btn tc-btn-sm sh-turn-in" data-sh-turn-in="' + esc(w.task_id) +
-      '" data-sh-class="' + esc(w.classroom_id) + '" aria-label="' + esc(label + ": " + w.title) + '">' +
-      esc(label) + "</button>";
+  function lower(text) {
+    return /^(Today|Tomorrow|Yesterday)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
   }
 
-  // one to-do row: the title, one line of what it means, and its action
-  function todo(w, isMissing) {
-    var parts;
-    var action = "";
-    if (isMissing) {
-      parts = ["Was due " + dueText(w.due_at)];
-      if (!w.can_submit) parts.push("closed, counts as 0");
-      else if (w.late_policy === "penalty" && w.late_penalty_pct > 0) parts.push("late: −" + w.late_penalty_pct + "% per day");
-      else parts.push("late work accepted");
-      if (w.can_submit) action = turnInButton(w, "Turn in late");
+  function icon(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' +
+      ICONS[name] + "</svg>";
+  }
+
+  // what the late rule means for this piece of work, in a few words
+  function lateRule(w) {
+    if (w.late_policy === "reject") return "Late work isn't accepted.";
+    if (w.late_policy === "penalty" && w.late_penalty_pct > 0) return "Late work loses " + w.late_penalty_pct + "% per day.";
+    return "Late work is accepted.";
+  }
+
+  // ---- homework rows ----
+
+  function collect(classes) {
+    var missingOpen = [], missingClosed = [], todo = [], later = [], turnedIn = [], graded = [];
+    classes.forEach(function (c) {
+      c.missing.forEach(function (w) { (w.can_submit ? missingOpen : missingClosed).push(w); });
+      c.due_soon.forEach(function (w) { (hoursLeft(w.due_at) > WEEK_HOURS ? later : todo).push(w); });
+      (c.turned_in || []).forEach(function (w) { turnedIn.push(w); });
+      c.returned.forEach(function (w) { graded.push(w); });
+    });
+    var byDue = function (a, b) { return String(a.due_at || "9999").localeCompare(String(b.due_at || "9999")); };
+    missingOpen.sort(byDue); missingClosed.sort(byDue); todo.sort(byDue); later.sort(byDue);
+    turnedIn.sort(function (a, b) { return String(b.submitted_at).localeCompare(String(a.submitted_at)); });
+    graded.sort(function (a, b) { return String(b.graded_at).localeCompare(String(a.graded_at)); });
+    return { missingOpen: missingOpen, missingClosed: missingClosed, todo: todo, later: later,
+      turnedIn: turnedIn, graded: graded.slice(0, GRADED_SHOWN) };
+  }
+
+  function row(w, kind) {
+    var status, due, dueClass = "";
+    if (kind === "missing") {
+      status = "Missing";
+      due = "Was due " + lower(dayText(w.due_at));
+      dueClass = " is-missing";
+    } else if (kind === "closed") {
+      status = "Missing, closed";
+      due = "Was due " + lower(dayText(w.due_at));
+    } else if (kind === "todo") {
+      status = "To do";
+      due = dayText(w.due_at, true);
+      if (hoursLeft(w.due_at) < SOON_HOURS) dueClass = " is-soon";
+    } else if (kind === "turned_in") {
+      status = w.is_late ? "Turned in late" : "Turned in";
+      due = "Turned in " + lower(dayText(w.submitted_at));
     } else {
-      var h = hoursLeft(w.due_at);
-      parts = ["Due " + dueText(w.due_at)];
-      if (h < 48) parts.push(h < 1 ? "under an hour left" : Math.round(h) + " h left");
-      if (w.late_policy === "reject") parts.push("no late work");
-      action = turnInButton(w, "Turn in");
+      status = num(w.score) + "/" + num(w.max_score);
+      due = w.correction ? "Grade corrected"
+        : w.penalty_pct > 0 ? "After " + num(w.penalty_pct) + "% late penalty"
+        : "Graded " + lower(dayText(w.graded_at));
     }
-    var soon = !isMissing && hoursLeft(w.due_at) < 48;
     return (
-      '<li class="sh-item' + (isMissing ? " sh-item--missing" : "") + '">' +
-      '<div class="sh-item-main"><strong>' + esc(w.title) +
-      (isMissing ? ' <span class="sh-tag">Missing</span>' : "") + "</strong>" +
-      '<span class="section-note' + (soon ? " sh-soon" : "") + '">' + esc(parts.join(" · ")) + "</span></div>" +
-      action + "</li>"
+      "<tr>" +
+      '<td class="sh-hw-title"><button type="button" class="sh-hw-open" data-sh-open data-sh-class="' + esc(w.classroom_id) + '">' +
+      esc(w.title) + "</button>" +
+      '<span class="sh-hw-class">' + esc(w.class_title) + "</span></td>" +
+      '<td class="sh-hw-status"><span class="sh-status sh-status--' + kind + '">' + icon(kind) + esc(status) + "</span></td>" +
+      '<td class="sh-hw-due' + dueClass + '">' + esc(due) + "</td>" +
+      "</tr>"
     );
   }
 
-  function classCard(c) {
-    var s = c.standing;
-    var meta = [c.subject, c.section, c.teacher_name].filter(Boolean).map(esc).join(" · ");
-    // what to do: missing work first (it costs points every day), then what is due soon
-    var items = c.missing.map(function (w) { return todo(w, true); })
-      .concat(c.due_soon.map(function (w) { return todo(w, false); }));
-    var latest = c.returned[0];
-    var latestPct = latest && latest.max_score ? Math.round((latest.score / latest.max_score) * 100) : 0;
+  function table(rows) {
+    return '<table class="sh-hw"><thead><tr><th scope="col">Homework</th>' +
+      '<th scope="col">Status</th><th scope="col" class="sh-hw-due">Due</th></tr></thead>' +
+      "<tbody>" + rows.join("") + "</tbody></table>";
+  }
+
+  function homework(h) {
+    var rows = []
+      .concat(h.missingOpen.map(function (w) { return row(w, "missing"); }))
+      .concat(h.missingClosed.map(function (w) { return row(w, "closed"); }))
+      .concat(h.todo.map(function (w) { return row(w, "todo"); }))
+      .concat(h.turnedIn.map(function (w) { return row(w, "turned_in"); }))
+      .concat(h.graded.map(function (w) { return row(w, "graded"); }));
+    var html = rows.length
+      ? table(rows)
+      : '<p class="sh-hw-empty">No homework right now. New work from your teachers shows up here.</p>';
+    if (h.later.length) {
+      html += '<details class="sh-later"><summary>Due later (' + h.later.length + ")</summary>" +
+        table(h.later.map(function (w) { return row(w, "todo"); })) + "</details>";
+    }
+    return html;
+  }
+
+  // ---- the one thing to do next: missing work that's still accepted, else the next deadline ----
+
+  function nextUp(h) {
+    var box = $("sh-next");
+    box.hidden = false;
+    var w = h.missingOpen[0];
+    var missing = !!w;
+    if (!w) w = h.todo.concat(h.later).filter(function (x) { return x.can_submit; })[0];
+    box.classList.toggle("is-missing", missing);
+    box.classList.toggle("is-done", !w);
+    if (!w) {
+      box.innerHTML = '<span class="sh-next-tag">All caught up</span>' +
+        "<h3>Nothing to turn in right now</h3>" +
+        "<p>New homework from your teachers shows up here.</p>";
+      return;
+    }
+    var detail = missing
+      ? "It was due " + lower(dayText(w.due_at)) + ". You can still turn it in." +
+        (w.late_policy === "penalty" && w.late_penalty_pct > 0 ? " It loses " + w.late_penalty_pct + "% for each day late." : "")
+      : "Due " + lower(dayText(w.due_at, true)) + ". " + lateRule(w);
+    box.innerHTML =
+      '<span class="sh-next-tag">' + (missing ? "Missing" : "Next up") + "</span>" +
+      "<h3>" + esc(w.title) + "</h3>" +
+      "<p>" + esc(w.class_title) + ". " + esc(detail) + "</p>" +
+      '<button type="button" class="sh-next-btn" data-sh-turn-in="' + esc(w.task_id) + '" data-sh-class="' + esc(w.classroom_id) + '">' +
+      (missing ? "Turn in late" : "Turn in") + "</button>";
+  }
+
+  // ---- class tiles and standing ----
+
+  function tile(c, i) {
+    var parts = [];
+    if (c.missing.length) parts.push(c.missing.length + " missing");
+    if (c.due_soon.length) parts.push(c.due_soon.length + " to do");
     return (
-      '<section class="content-card sh-class" aria-labelledby="sh-class-' + c.id + '">' +
-      '<div class="sh-class-head">' +
-      '<div><h3 id="sh-class-' + c.id + '">' + esc(c.title) + "</h3>" +
-      (meta ? '<p class="section-note">' + meta + "</p>" : "") + "</div>" +
-      (s.average == null
-        ? '<p class="sh-standing sh-standing--none">No grades yet</p>'
-        : '<div class="sh-standing"><strong>' + esc(s.average) + "%</strong><span>Your standing</span></div>") +
-      "</div>" +
-      (c.at_risk.length
-        ? '<p class="sh-risk" role="status"><strong>You are at risk in this class:</strong> ' + esc(c.at_risk.join(" · ")) +
-          ". Turn in missing work your teacher still accepts, or talk to your teacher.</p>"
-        : "") +
-      (items.length
-        ? '<ul class="sh-list sh-todo">' + items.join("") + "</ul>"
-        : '<p class="sh-caught-up">All caught up. Nothing due or missing.</p>') +
-      '<div class="sh-foot">' +
-      (latest
-        ? '<p class="sh-latest">Latest grade: <strong>' + esc(latest.title) + "</strong> · " +
-          esc(num(latest.score)) + "/" + esc(num(latest.max_score)) + " (" + latestPct + "%)" +
-          (latest.correction
-            ? " · corrected from " + esc(num(latest.correction.original_score)) + ": " + esc(latest.correction.reason)
-            : latest.penalty_pct > 0 ? " after a " + esc(num(latest.penalty_pct)) + "% late penalty" : "") + "</p>"
-        : '<p class="sh-latest">No grades returned yet.</p>') +
-      '<button type="button" class="sh-open-link" data-sh-open data-sh-class="' + esc(c.id) + '">Open in Classroom</button>' +
-      "</div></section>"
+      '<button type="button" class="sh-tile sh-tile--' + (i % TILE_TONES) + '" data-sh-open data-sh-class="' + esc(c.id) + '">' +
+      (c.subject ? '<span class="sh-tile-code">' + esc(c.subject) + "</span>" : "") +
+      '<strong class="sh-tile-name">' + esc(c.title) + "</strong>" +
+      '<span class="sh-tile-meta">' + esc(parts.length ? parts.join(", ") : "All caught up") +
+      (c.teacher_name ? ". " + esc(c.teacher_name) : "") + "</span>" +
+      "</button>"
     );
   }
 
-  // a count is coloured only when it is worth attention: red for missing work, green for grades back
-  function setStat(id, value, tone) {
-    var el = $(id);
-    el.textContent = String(value);
-    el.parentNode.classList.toggle("sh-stat--" + tone, value > 0);
-    el.parentNode.classList.toggle("sh-stat--zero", value === 0);
+  function standing(classes) {
+    var anyRisk = false;
+    var bars = classes.map(function (c) {
+      var avg = c.standing.average;
+      var risk = c.at_risk.length > 0;
+      anyRisk = anyRisk || risk;
+      var value = avg == null ? "No grades yet" : esc(avg) + "%" + (risk ? ", at risk" : "");
+      return (
+        '<div class="sh-bar-row' + (risk ? " is-risk" : "") + '"' + (risk ? ' title="' + esc(c.at_risk.join(". ")) + '"' : "") + ">" +
+        '<div class="sh-bar-label"><span>' + esc(c.title) + "</span><span>" + value + "</span></div>" +
+        '<div class="sh-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, avg || 0)) + '%"></i></div>' +
+        "</div>"
+      );
+    }).join("");
+    var note = anyRisk
+      ? "At risk means 2 or more missing, or an average below 75%. Turn in missing work your teacher still accepts, or talk to your teacher."
+      : classes.some(function (c) { return c.standing.average != null; })
+        ? "Your average counts graded work, and missing work as 0."
+        : "Your average shows here once your teachers return grades.";
+    return bars + '<p class="sh-note">' + esc(note) + "</p>";
   }
 
   function render(data) {
-    setStat("sh-due-count", data.totals.due_soon, "due");
-    setStat("sh-missing-count", data.totals.missing, "danger");
-    setStat("sh-returned-count", data.totals.returned, "brand");
-    $("sh-classes").innerHTML = data.classes.length
-      ? data.classes.map(classCard).join("")
-      : '<section class="content-card"><h3>You are not in a class yet</h3>' +
+    var classes = data.classes;
+    var has = classes.length > 0;
+    $("sh-homework-head").hidden = !has;
+    $("sh-standing-head").hidden = !has;
+    $("sh-standing").hidden = !has;
+    if (!has) {
+      $("sh-next").hidden = true;
+      $("sh-homework").innerHTML = "";
+      $("sh-tiles").innerHTML =
+        '<section class="content-card sh-join"><h3>Join your first class</h3>' +
         '<p class="section-note">Ask your teacher for the class code, then join on the Classroom page. ' +
-        "Your assignments, deadlines and grades will show up here.</p>" +
+        "Your homework, deadlines and grades will show up here.</p>" +
         '<button type="button" class="btn btn-primary" data-sh-open>Join a class</button></section>';
+      return;
+    }
+    var h = collect(classes);
+    $("sh-tiles").innerHTML = classes.map(tile).join("");
+    $("sh-homework").innerHTML = homework(h);
+    $("sh-standing").innerHTML = standing(classes);
+    nextUp(h);
   }
 
   function load() {
@@ -148,12 +242,13 @@
       .then(function (res) { return res.json(); })
       .then(function (data) {
         box.removeAttribute("aria-busy");
-        if (!data || !data.ok) throw new Error((data && data.message) || "Could not load your classes.");
+        if (!data || !data.ok) throw new Error((data && data.message) || "Couldn't load your homework.");
         render(data);
       })
       .catch(function (err) {
         box.removeAttribute("aria-busy");
-        $("sh-classes").innerHTML = '<p class="form-message is-error" role="alert">' + esc(err.message) + "</p>";
+        $("sh-homework").innerHTML = '<p class="form-message is-error" role="alert">' + esc(err.message) +
+          " Refresh the page to try again.</p>";
       });
   }
 

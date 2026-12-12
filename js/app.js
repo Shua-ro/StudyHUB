@@ -3622,6 +3622,8 @@ function goToSection(targetId) {
   document.querySelectorAll("#app > section").forEach((section) => {
     section.hidden = section.id !== targetId;
   });
+  // lets a page change the main area itself (the student Today page uses more width)
+  document.getElementById("app").dataset.section = targetId;
 
   nav?.querySelectorAll("a").forEach((navLink) => {
     if (navLink.getAttribute("href") === `#${targetId}`) {

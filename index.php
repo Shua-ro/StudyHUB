@@ -1174,26 +1174,23 @@ function asset(string $path): string
 
         <div class="announcements dashboard-wide" aria-label="Announcements"></div>
 
-        <!-- class work, decided by the rules on the server (student_home.js, api/gradebook.php) -->
-        <div class="dashboard-wide" id="student-home" aria-busy="true">
-          <div class="sh-summary" aria-live="polite">
-            <div class="sh-stat"><strong id="sh-due-count">–</strong><span>Due soon</span></div>
-            <div class="sh-stat"><strong id="sh-missing-count">–</strong><span>Missing</span></div>
-            <div class="sh-stat"><strong id="sh-returned-count">–</strong><span>Returned with a grade</span></div>
+        <!-- class work, decided by the rules on the server (student_home.js, api/gradebook.php):
+             class tiles and the homework table on the left; what to do next and the standing on the right -->
+        <div class="dashboard-wide sh-layout" id="student-home" aria-busy="true">
+          <div class="sh-main">
+            <div id="sh-tiles" class="sh-tiles"></div>
+            <div class="sh-head" id="sh-homework-head" hidden>
+              <h3>Homework</h3>
+              <button type="button" class="sh-link" data-sh-open>See all in Classroom</button>
+            </div>
+            <div id="sh-homework"></div>
           </div>
-          <div id="sh-classes" class="sh-classes"></div>
+          <aside class="sh-side" aria-label="What to do next and your standing">
+            <section id="sh-next" class="sh-next" aria-live="polite" hidden></section>
+            <div class="sh-head" id="sh-standing-head" hidden><h3>Your standing</h3></div>
+            <div id="sh-standing" class="sh-standing-box" hidden></div>
+          </aside>
         </div>
-
-        <section id="dash-study" class="card study-card dashboard-wide" aria-labelledby="dash-study-title">
-          <div>
-            <h3 id="dash-study-title" class="card-title">Study today</h3>
-            <p id="dash-study-summary" class="card-sub">0 minutes · 0 focus sessions</p>
-          </div>
-          <button type="button" id="dash-start-focus" class="btn">
-            <svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg>
-            Start focus
-          </button>
-        </section>
 
       </section>
 

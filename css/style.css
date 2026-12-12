@@ -57,6 +57,7 @@
   --header-h: 64px;
   --sidebar-w: 232px;
   --content-max: 1080px;
+  --today-max: 1560px;
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --t-fast: 140ms;
@@ -6990,4 +6991,236 @@ body:has(#assistant) #app {
   #teacher-dashboard .th-progress {
     width: 100%;
   }
+}
+/* ---------------------------------------------------------------------------
+   student Today (#student-home, student_home.js): class tiles and the homework
+   table on the left; what to do next and the standing in each class on the right.
+   (older sh- rules above belong to the previous layout and no longer match anything here)
+   --------------------------------------------------------------------------- */
+#student-home.sh-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--space-6);
+  align-items: start;
+}
+#student-home .sh-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+#student-home .sh-head h3 {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  margin: 0;
+}
+#student-home .sh-link {
+  background: none;
+  border: 0;
+  padding: var(--space-2) 0;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+#student-home .sh-link:hover { color: var(--text); text-decoration: underline; }
+
+/* one tile per class */
+#student-home .sh-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+#student-home .sh-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-height: 148px;
+  padding: var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-lg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--t-fast) var(--ease);
+}
+#student-home .sh-tile:hover { border-color: var(--border-strong); }
+#student-home .sh-tile--0 { background: var(--info-soft); --tone: var(--info); }
+#student-home .sh-tile--1 { background: var(--purple-soft); --tone: var(--purple); }
+#student-home .sh-tile--2 { background: var(--warning-soft); --tone: var(--warning); }
+#student-home .sh-tile--3 { background: var(--brand-soft); --tone: var(--brand); }
+#student-home .sh-tile-code {
+  background: var(--tone);
+  color: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+#student-home .sh-tile-name {
+  margin-top: auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  line-height: 1.2;
+}
+#student-home .sh-tile-meta { max-width: 100%; white-space: normal; color: var(--text-2); font-size: 0.8125rem; }
+
+/* the homework table */
+#student-home .sh-hw { width: 100%; min-width: 0; border-collapse: collapse; }
+#student-home .sh-hw th {
+  text-align: left;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-3);
+  padding: 0 var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-transform: none;
+  letter-spacing: normal;
+  background: none;
+}
+#student-home .sh-hw td {
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+#student-home .sh-hw tbody tr:hover td { background: var(--surface-hover); }
+#student-home .sh-hw-open {
+  background: none;
+  border: 0;
+  padding: var(--space-1) 0;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+#student-home .sh-hw-open:hover { text-decoration: underline; }
+#student-home .sh-hw-class { display: block; color: var(--text-3); font-size: 0.8125rem; }
+#student-home .sh-hw .sh-hw-due { text-align: right; white-space: nowrap; font-size: 0.875rem; color: var(--text-2); }
+#student-home .sh-hw .sh-hw-due.is-soon { color: var(--warning); font-weight: 600; }
+#student-home .sh-hw .sh-hw-due.is-missing { color: var(--danger); }
+#student-home .sh-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#student-home .sh-status svg { width: 16px; height: 16px; flex: none; }
+#student-home .sh-status--todo { color: var(--text-2); }
+#student-home .sh-status--turned_in { color: var(--brand); }
+#student-home .sh-status--missing { color: var(--danger); }
+#student-home .sh-status--closed { color: var(--text-3); }
+#student-home .sh-status--graded { color: var(--text); }
+#student-home .sh-hw-empty { color: var(--text-3); margin: var(--space-3) 0; }
+#student-home .sh-later { margin-top: var(--space-4); }
+#student-home .sh-later summary { cursor: pointer; color: var(--text-2); font-weight: 600; padding: var(--space-2) 0; }
+
+/* what to do next: the page's one loud element */
+#student-home .sh-next {
+  background: var(--brand);
+  color: var(--on-brand);
+  border-radius: 16px;
+  padding: var(--space-5);
+  margin-bottom: var(--space-6);
+}
+#student-home .sh-next.is-missing { background: var(--danger); color: var(--surface); }
+#student-home .sh-next.is-done { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+#student-home .sh-next-tag {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+#student-home .sh-next h3 {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: var(--space-3) 0 var(--space-2);
+  color: inherit;
+}
+#student-home .sh-next p { margin: 0 0 var(--space-4); font-size: 0.875rem; }
+#student-home .sh-next.is-done p { margin: 0; color: var(--text-2); }
+#student-home .sh-next-btn {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#student-home .sh-next-btn:hover { background: var(--surface-hover); }
+
+/* standing per class */
+#student-home .sh-standing-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: var(--space-4);
+}
+#student-home .sh-bar-row + .sh-bar-row { margin-top: var(--space-4); }
+#student-home .sh-bar-label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  margin-bottom: 6px;
+}
+#student-home .sh-bar-label span:last-child { font-weight: 600; white-space: nowrap; }
+#student-home .sh-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+#student-home .sh-bar i { display: block; height: 100%; background: var(--brand); border-radius: 5px; }
+#student-home .sh-bar-row.is-risk .sh-bar i { background: var(--danger); }
+#student-home .sh-bar-row.is-risk .sh-bar-label span:last-child { color: var(--danger); }
+#student-home .sh-note { font-size: 0.8125rem; color: var(--text-3); margin: var(--space-3) 0 0; }
+#student-home .sh-join { grid-column: 1 / -1; }
+
+:root[data-role="student"] #app[data-section="dashboard"] {
+  max-width: calc(var(--today-max) + 2 * var(--space-6));
+}
+#student-home.sh-layout { grid-template-columns: minmax(0, 1fr) clamp(300px, 26%, 380px); }
+
+/* narrower screens: next up first, then classes and homework, standing last */
+@media (max-width: 960px) {
+  #student-home.sh-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+  #student-home .sh-side { display: contents; }
+  #student-home .sh-next { order: -1; margin-bottom: 0; }
+}
+@media (max-width: 640px) {
+  #student-home .sh-tiles { grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-5); }
+  #student-home .sh-tile { min-height: 104px; padding: var(--space-3); }
+  #student-home .sh-tile-name { font-size: 1rem; }
+  #student-home .sh-tile-meta { display: none; }
+  #student-home .sh-hw, #student-home .sh-hw tbody { display: block; width: 100%; }
+  #student-home .sh-hw thead { display: none; }
+  #student-home .sh-hw tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border);
+  }
+  #student-home .sh-hw td { border: 0; padding: 2px 0; min-width: 0; }
+  #student-home .sh-hw td.sh-hw-due, #student-home .sh-status { white-space: normal; }
+  #student-home .sh-hw-title { grid-column: 1; grid-row: 1 / span 2; }
+  #student-home .sh-hw-status { grid-column: 2; grid-row: 1; text-align: right; }
+  #student-home .sh-hw td.sh-hw-due { grid-column: 2; grid-row: 2; }
 }
