@@ -17,6 +17,9 @@
     fbStatusFilter: ""
   };
 
+  var subPage = 1;
+  var SUB_PAGE_SIZE = 10;
+
   window.classroomTaskState = taskState;
 
   // the Tasks page's "Turn in" button: show just this class's tasks
@@ -1118,12 +1121,39 @@
 
     clsSelect.addEventListener("change", function () {
       taskState[classStateKey] = this.value;
+      if (classStateKey === "subClassFilter") subPage = 1;
       onChange();
     });
     stSelect.addEventListener("change", function () {
       taskState[statusStateKey] = this.value;
+      if (statusStateKey === "subStatusFilter") subPage = 1;
       onChange();
     });
+  }
+
+  function paginateSubmissions(items, renderRowsFn) {
+    var total = items.length;
+    var totalPages = Math.max(1, Math.ceil(total / SUB_PAGE_SIZE));
+    if (subPage > totalPages) subPage = totalPages;
+    if (subPage < 1) subPage = 1;
+
+    var start = (subPage - 1) * SUB_PAGE_SIZE;
+    var slice = items.slice(start, start + SUB_PAGE_SIZE);
+
+    renderRowsFn(slice);
+
+    var pager = byId("teacher-submissions-pagination");
+    if (!pager) return;
+
+    if (total <= SUB_PAGE_SIZE) {
+      pager.innerHTML = "";
+      return;
+    }
+
+    pager.innerHTML =
+      '<button type="button" class="btn" data-sub-page="' + (subPage - 1) + '"' + (subPage <= 1 ? " disabled" : "") + ">Previous</button>" +
+      "<span>Page " + subPage + " of " + totalPages + " (" + total + " submissions)</span>" +
+      '<button type="button" class="btn" data-sub-page="' + (subPage + 1) + '"' + (subPage >= totalPages ? " disabled" : "") + ">Next</button>";
   }
 
   function renderDeduplicatedStudents() {
@@ -1276,58 +1306,62 @@
       if (!filteredSubs.length) {
         subRowsEl.innerHTML =
           '<tr><td colspan="6" class="section-note">No matching student submissions.</td></tr>';
+        var emptyPager = byId("teacher-submissions-pagination");
+        if (emptyPager) emptyPager.innerHTML = "";
       } else {
-        subRowsEl.innerHTML = filteredSubs
-          .map(function (s) {
-            var statusBadge =
-              s.status === "graded"
-                ? '<span class="ctask-pill ctask-pill--green">Graded (' +
-                  escapeHtml(s.score) +
-                  "/" +
-                  escapeHtml(s.max_score) +
-                  ")</span>"
-                : '<span class="ctask-pill ctask-pill--amber">Pending review</span>';
-            if (Number(s.is_late)) {
-              statusBadge += ' <span class="ctask-pill ctask-pill--red">' + escapeHtml(s.days_late) + ' day(s) late</span>';
-            }
-            var btnLabel = s.status === "graded" ? "Edit grade" : "Review submission";
-            var preview = String(s.submission_text || "");
-            if (preview.length > 90) preview = preview.slice(0, 90) + "…";
-            var nFiles = s.files ? s.files.length : 0;
-            if (nFiles) {
-              preview =
-                (preview ? preview + " • " : "") +
-                "📎 " +
-                (nFiles === 1 ? s.files[0].file_name : nFiles + " files");
-            }
+        paginateSubmissions(filteredSubs, function (pageItems) {
+          subRowsEl.innerHTML = pageItems
+            .map(function (s) {
+              var statusBadge =
+                s.status === "graded"
+                  ? '<span class="ctask-pill ctask-pill--green">Graded (' +
+                    escapeHtml(s.score) +
+                    "/" +
+                    escapeHtml(s.max_score) +
+                    ")</span>"
+                  : '<span class="ctask-pill ctask-pill--amber">Pending review</span>';
+              if (Number(s.is_late)) {
+                statusBadge += ' <span class="ctask-pill ctask-pill--red">' + escapeHtml(s.days_late) + ' day(s) late</span>';
+              }
+              var btnLabel = s.status === "graded" ? "Edit grade" : "Review submission";
+              var preview = String(s.submission_text || "");
+              if (preview.length > 90) preview = preview.slice(0, 90) + "…";
+              var nFiles = s.files ? s.files.length : 0;
+              if (nFiles) {
+                preview =
+                  (preview ? preview + " • " : "") +
+                  "📎 " +
+                  (nFiles === 1 ? s.files[0].file_name : nFiles + " files");
+              }
 
-            return [
-              "<tr>",
-              "  <td><strong>" + escapeHtml(s.student_name) + "</strong></td>",
-              "  <td>" + escapeHtml(s.classroom_title) + "</td>",
-              "  <td><strong>" +
-                escapeHtml(s.task_title) +
-                '</strong><br><small class="section-note">' +
-                escapeHtml(preview) +
-                "</small></td>",
-              "  <td class=\"nowrap\">" + escapeHtml(dateTimeText(s.submitted_at)) + "</td>",
-              "  <td>" + statusBadge + "</td>",
-              '  <td><button type="button" class="classroom-button" data-grade-sub="' +
-                escapeHtml(s.id) +
-                '">' +
-                btnLabel +
-                "</button></td>",
-              "</tr>"
-            ].join("\n");
-          })
-          .join("");
+              return [
+                "<tr>",
+                "  <td><strong>" + escapeHtml(s.student_name) + "</strong></td>",
+                "  <td>" + escapeHtml(s.classroom_title) + "</td>",
+                "  <td><strong>" +
+                  escapeHtml(s.task_title) +
+                  '</strong><br><small class="section-note">' +
+                  escapeHtml(preview) +
+                  "</small></td>",
+                '  <td class="nowrap">' + escapeHtml(dateTimeText(s.submitted_at)) + "</td>",
+                "  <td>" + statusBadge + "</td>",
+                '  <td><button type="button" class="classroom-button" data-grade-sub="' +
+                  escapeHtml(s.id) +
+                  '">' +
+                  btnLabel +
+                  "</button></td>",
+                "</tr>"
+              ].join("\n");
+            })
+            .join("");
 
-        var gradeBtns = subRowsEl.querySelectorAll("[data-grade-sub]");
-        for (var g = 0; g < gradeBtns.length; g++) {
-          gradeBtns[g].addEventListener("click", function () {
-            handleGradeSubmission(Number(this.getAttribute("data-grade-sub")));
-          });
-        }
+          var gradeBtns = subRowsEl.querySelectorAll("[data-grade-sub]");
+          for (var g = 0; g < gradeBtns.length; g++) {
+            gradeBtns[g].addEventListener("click", function () {
+              handleGradeSubmission(Number(this.getAttribute("data-grade-sub")));
+            });
+          }
+        });
       }
     }
 
@@ -1927,15 +1961,16 @@
     showSubmissions: function (classId) {
       taskState.subClassFilter = classId ? String(classId) : "";
       taskState.subStatusFilter = "";
+      subPage = 1;
       renderTeacherTaskSections();
     }
   };
 
   document.addEventListener("click", function (e) {
-  var btn = e.target.closest("[data-sub-page]");
-  if (!btn) return;
-  subPage = Number(btn.getAttribute("data-sub-page")) || 1;
-  renderSubmissions(); // call your existing submissions render function
+    var btn = e.target.closest("[data-sub-page]");
+    if (!btn || btn.disabled) return;
+    subPage = Number(btn.getAttribute("data-sub-page")) || 1;
+    renderTeacherTaskSections();
   });
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -1947,34 +1982,4 @@
       loadClassroomTasks();
     }, 650);
   });
-
-var subPage = 1;
-var SUB_PAGE_SIZE = 10;
-
-function paginateSubmissions(items, renderRowsFn) {
-  var total = items.length;
-  var totalPages = Math.max(1, Math.ceil(total / SUB_PAGE_SIZE));
-  if (subPage > totalPages) subPage = totalPages;
-  if (subPage < 1) subPage = 1;
-
-  var start = (subPage - 1) * SUB_PAGE_SIZE;
-  var slice = items.slice(start, start + SUB_PAGE_SIZE);
-
-  renderRowsFn(slice);
-
-  var pager = document.getElementById("teacher-submissions-pagination");
-  if (!pager) return;
-
-  if (total <= SUB_PAGE_SIZE) {
-    pager.innerHTML = "";
-    return;
-  }
-
-  pager.innerHTML =
-    '<button type="button" class="btn" data-sub-page="' + (subPage - 1) + '"' + (subPage <= 1 ? " disabled" : "") + ">Previous</button>" +
-    "<span>Page " + subPage + " of " + totalPages + " (" + total + " submissions)</span>" +
-    '<button type="button" class="btn" data-sub-page="' + (subPage + 1) + '"' + (subPage >= totalPages ? " disabled" : "") + ">Next</button>";
-}
-
-
 })();
