@@ -6744,12 +6744,35 @@ body:has(#assistant) #app {
   color: var(--warning);
 }
 
-.th-stat.is-active {
-  border-color: color-mix(in srgb, var(--info) 45%, var(--border));
+/* Keep KPI card borders neutral even when populated */
+.th-stat.is-active,
+.th-stat.is-alert {
+  border-color: var(--border);
 }
 
-.th-stat.is-alert {
-  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+.th-stat.is-alert strong {
+  color: var(--danger);
+}
+
+/* Dashboard cards */
+#teacher-dashboard .th-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-5);
+}
+
+/* Scrollable lists inside Needs grading & Students at risk */
+#th-grading,
+#th-risk {
+  max-height: 290px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+#th-grading .th-list,
+#th-risk .th-list {
+  padding-inline: var(--space-2);
 }
 
 .th-stat.is-alert strong {

@@ -96,7 +96,7 @@
 
     $("th-grading-count").textContent = grading.length ? String(grading.length) : "";
     $("th-grading").innerHTML = grading.length
-      ? '<ul class="th-list">' + grading.slice(0, 8).map(function (w) {
+      ? '<ul class="th-list">' + grading.map(function (w) {
           return (
             '<li class="th-item">' +
             '<span class="th-avatar" aria-hidden="true">' + esc(initials(w.student_name)) + "</span>" +
@@ -110,10 +110,7 @@
             "</div>" +
             "</li>"
           );
-        }).join("") + "</ul>" +
-        (grading.length > 8
-          ? '<p class="section-note th-more-note">and ' + (grading.length - 8) + " more on the Submissions page.</p>"
-          : "")
+        }).join("") + "</ul>"
       : empty("Nothing waiting. Turned-in work shows up here.");
 
     $("th-risk-count").textContent = risk.length ? String(risk.length) : "";
