@@ -98,5 +98,15 @@ check('penalty clamped', clean_penalty_pct('250'), 100);
 check('empty penalty uses default', clean_penalty_pct(''), 10);
 throws('non-numeric penalty', fn () => clean_penalty_pct('ten'));
 
+// ---- grade corrections ----
+check('correction ok', clean_correction('graded', '92', 100, 88, 'Appeal approved, memo 12-03'), [92.0, 'Appeal approved, memo 12-03']);
+check('correction reason tidied', clean_correction('graded', 50, 50, 40, "  Rubric   was misread  ")[1], 'Rubric was misread');
+throws('correct ungraded work', fn () => clean_correction('submitted', 90, 100, null, 'Appeal approved, memo'));
+throws('correction above max', fn () => clean_correction('graded', 101, 100, 88, 'Appeal approved, memo'));
+throws('correction below zero', fn () => clean_correction('graded', -1, 100, 88, 'Appeal approved, memo'));
+throws('correction not a number', fn () => clean_correction('graded', 'ninety', 100, 88, 'Appeal approved, memo'));
+throws('correction same score', fn () => clean_correction('graded', 88, 100, 88, 'Appeal approved, memo'));
+throws('correction without a reason', fn () => clean_correction('graded', 92, 100, 88, 'typo'));
+
 echo ($failed ? "FAILED" : "OK") . ": $passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

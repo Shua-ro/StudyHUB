@@ -7,7 +7,7 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/assignment_rules.php';
 
-const CLASS_RULES_SCHEMA_VERSION = '1';
+const CLASS_RULES_SCHEMA_VERSION = '2';   // 2: grade_corrections
 
 // the database's clock. every deadline comparison uses this, never PHP's time()
 function db_now($conn): string
@@ -83,6 +83,23 @@ function ensure_class_rules_schema($conn): void
          SELECT ct.id, cm.student_id, 'assigned'
          FROM classroom_tasks ct
          INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id");
+
+    // a super admin's grade corrections: rows are only ever added, so the original grade stays on record
+    mysqli_query($conn, "CREATE TABLE IF NOT EXISTS grade_corrections (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  submission_id BIGINT UNSIGNED NOT NULL,
+  old_score     DECIMAL(6,2)    NULL,
+  new_score     DECIMAL(6,2)    NOT NULL,
+  reason        VARCHAR(255)    NOT NULL,
+  corrected_by  BIGINT UNSIGNED NULL,
+  corrected_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_gc_submission (submission_id, corrected_at),
+  CONSTRAINT fk_gc_submission FOREIGN KEY (submission_id)
+    REFERENCES classroom_submissions (id) ON DELETE CASCADE,
+  CONSTRAINT fk_gc_user FOREIGN KEY (corrected_by)
+    REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB");
 
     // class work no longer lives in students' personal task lists
     mysqli_query($conn, 'DELETE FROM tasks WHERE classroom_assignment_id IS NOT NULL');

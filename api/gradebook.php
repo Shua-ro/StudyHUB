@@ -7,6 +7,8 @@
 //   GET ?view=class&class_id=N        one class's gradebook: students x assignments (teacher/admin)
 //   GET ?view=admin                   every class: on-time rate, missing, at risk (reports.view)
 //   POST {action: 'run_sweep'}        run the deadline sweep now (classes.manage)
+//   POST {action: 'correct_grade', submission_id, score, reason}
+//                                     correct a final grade on the record (grades.correct)
 ob_start();
 ini_set('display_errors', '0');
 
@@ -62,13 +64,24 @@ function work_item(array $r): array
         'submission_id' => (int) $r['submission_id'],
         'submitted_at'  => $r['submitted_at'],
         'graded_at'     => $r['graded_at'],
+        // a super admin corrected this grade: the first score is kept on record, the latest reason shown
+        'correction'    => (int) ($r['corrections'] ?? 0) > 0 ? [
+            'count'          => (int) $r['corrections'],
+            'original_score' => $r['original_score'] === null ? null : (float) $r['original_score'],
+            'reason'         => $r['correction_reason'],
+            'corrected_at'   => $r['corrected_at'],
+        ] : null,
     ];
 }
 
 const WORK_COLUMNS = 'cs.id AS submission_id, cs.status, cs.is_late, cs.days_late, cs.raw_score, cs.penalty_pct,
                       cs.score, cs.feedback, cs.submitted_at, cs.graded_at,
                       ct.id AS task_id, ct.title, ct.due_at, ct.late_policy, ct.late_penalty_pct, ct.max_score, ct.closed_at,
-                      c.id AS classroom_id, c.title AS class_title';
+                      c.id AS classroom_id, c.title AS class_title,
+                      (SELECT COUNT(*) FROM grade_corrections g WHERE g.submission_id = cs.id) AS corrections,
+                      (SELECT g.old_score FROM grade_corrections g WHERE g.submission_id = cs.id ORDER BY g.id LIMIT 1) AS original_score,
+                      (SELECT g.reason FROM grade_corrections g WHERE g.submission_id = cs.id ORDER BY g.id DESC LIMIT 1) AS correction_reason,
+                      (SELECT g.corrected_at FROM grade_corrections g WHERE g.submission_id = cs.id ORDER BY g.id DESC LIMIT 1) AS corrected_at';
 
 // classes a teacher runs (admins: every class)
 function teacher_class_ids($conn, array $user): array
@@ -304,6 +317,68 @@ function admin_view($conn): array
         'last_sweep_at' => $last[0]['setting_value'] ?? null];
 }
 
+// a super admin corrects a final grade. the student's work is never touched: only the score
+// changes, the old score and the reason go into grade_corrections (rows are only ever added),
+// and the teacher and the student are told. after a correction the teacher can't regrade it,
+// so a correction can't be quietly undone
+function correct_grade($conn, array $user, array $in): array
+{
+    $denied = permission_denied($user, 'grades.correct');
+    if ($denied !== null) {
+        reply(['ok' => false, 'message' => $denied], 403);
+    }
+    $found = rows($conn,
+        'SELECT cs.id, cs.status, cs.score, cs.student_id, ct.title, ct.max_score, ct.classroom_id,
+                c.title AS class_title, c.teacher_id, u.display_name AS student_name
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
+         INNER JOIN users u ON u.id = cs.student_id
+         WHERE cs.id = ? LIMIT 1', 'i', [(int) ($in['submission_id'] ?? 0)]);
+    if (!$found) {
+        reply(['ok' => false, 'message' => 'That work was not found.'], 404);
+    }
+    $sub = $found[0];
+    $oldScore = $sub['score'] === null ? null : (float) $sub['score'];
+    try {
+        [$newScore, $reason] = clean_correction($sub['status'], $in['score'] ?? null, (float) $sub['max_score'],
+            $oldScore, $in['reason'] ?? '');
+    } catch (InvalidArgumentException $e) {
+        reply(['ok' => false, 'message' => $e->getMessage()], 400);
+    }
+    $actorId = (int) $user['id'];
+    $subId   = (int) $sub['id'];
+
+    mysqli_begin_transaction($conn);
+    $stmt = mysqli_prepare($conn,
+        'INSERT INTO grade_corrections (submission_id, old_score, new_score, reason, corrected_by) VALUES (?, ?, ?, ?, ?)');
+    mysqli_stmt_bind_param($stmt, 'iddsi', $subId, $oldScore, $newScore, $reason, $actorId);
+    mysqli_stmt_execute($stmt);
+    $stmt = mysqli_prepare($conn, "UPDATE classroom_submissions SET score = ? WHERE id = ? AND status = 'graded'");
+    mysqli_stmt_bind_param($stmt, 'di', $newScore, $subId);
+    mysqli_stmt_execute($stmt);
+    mysqli_commit($conn);
+
+    $fmt = fn ($n) => $n === null ? '–' : rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.');
+    $change = $fmt($oldScore) . ' → ' . $fmt($newScore) . ' / ' . $fmt($sub['max_score']);
+    log_security_event('GRADE_CORRECTED', $actorId, (int) $sub['student_id'],
+        $sub['class_title'] . ' · ' . $sub['title'] . ': ' . $change . ' · Reason: ' . $reason);
+
+    $body = 'Score ' . $change . ' · Reason: ' . mb_strimwidth($reason, 0, 120, '…');
+    notify_users($conn, [(int) $sub['student_id']], 'grade_corrected',
+        'Your grade was corrected: ' . $sub['title'], $body,
+        'student-classroom', $actorId, 'classroom_submission', 'CSUB-' . $subId);
+    if ($sub['teacher_id'] !== null) {
+        notify_users($conn, [(int) $sub['teacher_id']], 'grade_corrected',
+            'A grade in ' . $sub['class_title'] . ' was corrected', $sub['student_name'] . ', ' . $sub['title'] . ': ' . $body,
+            'teacher-classroom', $actorId, 'classroom_submission', 'CSUB-' . $subId);
+        flag_at_risk_students($conn, (int) $sub['classroom_id'], $sub['class_title'],
+            (int) $sub['teacher_id'], (int) $sub['student_id']);
+    }
+    return ['ok' => true, 'score' => $newScore,
+        'message' => 'Grade corrected: ' . $change . '. The teacher and the student were told.'];
+}
+
 try {
     $user = api_user();
     ensure_class_rules_schema($conn);
@@ -311,6 +386,9 @@ try {
     // the admin's "Run deadline check now": the same sweep the scheduler runs
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $in = json_decode(file_get_contents('php://input'), true);
+        if (($in['action'] ?? '') === 'correct_grade') {
+            reply(correct_grade($conn, $user, is_array($in) ? $in : []));
+        }
         if (($in['action'] ?? '') !== 'run_sweep') {
             reply(['ok' => false, 'message' => 'Unknown action.'], 400);
         }

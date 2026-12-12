@@ -526,7 +526,12 @@
     var detail = "";
     if (w.status === "graded") {
       label = (Number.isInteger(w.score) ? w.score : w.score.toFixed(1)) + "/" + Number(w.max_score);
-      if (w.penalty_pct > 0) detail = "−" + w.penalty_pct + "% late";
+      if (w.correction) {
+        // the super admin corrected it on the record; the teacher can no longer regrade it
+        detail = "Corrected · was " + (w.correction.original_score == null ? "–" : w.correction.original_score);
+      } else if (w.penalty_pct > 0) {
+        detail = "−" + w.penalty_pct + "% late";
+      }
     } else if (w.status === "submitted") {
       detail = w.is_late ? w.days_late + "d late" : "";
     }
@@ -539,9 +544,11 @@
       ? '<button type="button" class="gb-excuse" data-tc-excuse="' + esc(a.task_id + ":" + student.student_id) +
         '" data-tc-name="' + esc(student.name) + '" aria-label="Excuse ' + esc(student.name) + " from " + esc(a.title) + '">Excuse</button>'
       : "";
-    var cls = "gb-cell gb-cell--" + w.status + (w.is_late ? " gb-cell--late" : "");
+    var cls = "gb-cell gb-cell--" + w.status + (w.is_late ? " gb-cell--late" : "") + (w.correction ? " gb-cell--corrected" : "");
+    var tip = student.name + " · " + a.title + ": " + w.status_label +
+      (w.correction ? " · Corrected by the super admin: " + w.correction.reason : "");
     return (
-      '<td class="' + cls + '" title="' + esc(student.name + " · " + a.title + ": " + w.status_label) + '">' +
+      '<td class="' + cls + '" title="' + esc(tip) + '">' +
       '<span class="gb-value">' + esc(label) + "</span>" +
       (detail ? '<span class="gb-detail">' + esc(detail) + "</span>" : "") +
       grade + excuse +

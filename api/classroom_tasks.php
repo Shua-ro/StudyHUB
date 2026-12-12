@@ -154,6 +154,9 @@ try {
     $userId  = (int) $user['id'];
     $role    = (string) ($user['role'] ?? 'student');
     $isStaff = in_array($role, ['teacher', 'admin', 'super_admin'], true);
+    // class work belongs to the class's teacher. admins set classes up (api/classroom.php) and can
+    // read the gradebook; a super admin corrects a grade on the record (api/gradebook.php)
+    $isTeacher = $role === 'teacher';
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $tasks = [];
@@ -443,8 +446,8 @@ try {
         $action = (string) ($in['action'] ?? '');
 
         if ($action === 'create_task') {
-            if (!$isStaff) {
-                reply(['ok' => false, 'message' => 'Only teachers or admins can create tasks.'], 403);
+            if (!$isTeacher) {
+                reply(['ok' => false, 'message' => 'Only the class\'s teacher can create tasks.'], 403);
             }
 
             $classroomId = (int) ($in['classroom_id'] ?? 0);
@@ -482,16 +485,14 @@ try {
                 reply(['ok' => false, 'message' => $e->getMessage()], 400);
             }
 
-            if (!in_array($role, ['admin', 'super_admin'], true)) {
-                $ownRows = fetch_all_rows(
-                    $conn,
-                    'SELECT id FROM classrooms WHERE id = ? AND teacher_id = ? LIMIT 1',
-                    'ii',
-                    [$classroomId, $userId]
-                );
-                if (empty($ownRows)) {
-                    reply(['ok' => false, 'message' => 'You can only assign tasks to your own classes.'], 403);
-                }
+            $ownRows = fetch_all_rows(
+                $conn,
+                'SELECT id FROM classrooms WHERE id = ? AND teacher_id = ? LIMIT 1',
+                'ii',
+                [$classroomId, $userId]
+            );
+            if (empty($ownRows)) {
+                reply(['ok' => false, 'message' => 'You can only assign tasks to your own classes.'], 403);
             }
 
             // the task and its files together: a failed upload doesn't leave a task without them
@@ -551,8 +552,8 @@ try {
         // the teacher changes a posted task: details, and files added / removed.
         // multipart when there are new files, JSON otherwise
         if ($action === 'update_task') {
-            if (!$isStaff) {
-                reply(['ok' => false, 'message' => 'Only teachers or admins can edit tasks.'], 403);
+            if (!$isTeacher) {
+                reply(['ok' => false, 'message' => 'Only the class\'s teacher can edit tasks.'], 403);
             }
 
             $taskId      = (int) ($in['id'] ?? 0);
@@ -563,15 +564,14 @@ try {
             $removeIds   = array_values(array_filter(array_map('intval', (array) ($in['remove_files'] ?? []))));
             $uploads     = uploaded_files_list('files');
 
-            $isAdminRole = in_array($role, ['admin', 'super_admin'], true);
             $found = fetch_all_rows(
                 $conn,
                 'SELECT ct.id, ct.classroom_id, ct.title, ct.description, ct.due_at, ct.late_policy,
                         ct.late_penalty_pct, c.title AS class_title
                  FROM classroom_tasks ct INNER JOIN classrooms c ON c.id = ct.classroom_id
-                 WHERE ct.id = ?' . ($isAdminRole ? '' : ' AND c.teacher_id = ?') . ' LIMIT 1',
-                $isAdminRole ? 'i' : 'ii',
-                $isAdminRole ? [$taskId] : [$taskId, $userId]
+                 WHERE ct.id = ? AND c.teacher_id = ? LIMIT 1',
+                'ii',
+                [$taskId, $userId]
             );
             if (!$found) {
                 reply(['ok' => false, 'message' => 'Task not found or not owned by you.'], 404);
@@ -690,8 +690,8 @@ try {
         }
 
         if ($action === 'delete_task') {
-            if (!$isStaff) {
-                reply(['ok' => false, 'message' => 'Only teachers or admins can delete tasks.'], 403);
+            if (!$isTeacher) {
+                reply(['ok' => false, 'message' => 'Only the class\'s teacher can delete tasks.'], 403);
             }
 
             $taskId = (int) ($in['id'] ?? 0);
@@ -701,18 +701,14 @@ try {
 
             $orphanFiles = collect_submission_files($conn, 'ct.id = ?', 'i', [$taskId]);
 
-            if (in_array($role, ['admin', 'super_admin'], true)) {
-                $del = run_exec($conn, 'DELETE FROM classroom_tasks WHERE id = ?', 'i', [$taskId]);
-            } else {
-                $del = run_exec(
-                    $conn,
-                    'DELETE ct FROM classroom_tasks ct
-                     INNER JOIN classrooms c ON c.id = ct.classroom_id
-                     WHERE ct.id = ? AND c.teacher_id = ?',
-                    'ii',
-                    [$taskId, $userId]
-                );
-            }
+            $del = run_exec(
+                $conn,
+                'DELETE ct FROM classroom_tasks ct
+                 INNER JOIN classrooms c ON c.id = ct.classroom_id
+                 WHERE ct.id = ? AND c.teacher_id = ?',
+                'ii',
+                [$taskId, $userId]
+            );
 
             if ($del['affected_rows'] === 0) {
                 reply(['ok' => false, 'message' => 'Task not found or not owned by you.'], 404);
@@ -903,8 +899,8 @@ try {
         }
 
         if ($action === 'grade_submission') {
-            if (!$isStaff) {
-                reply(['ok' => false, 'message' => 'Only teachers or admins can grade submissions.'], 403);
+            if (!$isTeacher) {
+                reply(['ok' => false, 'message' => 'Only the class\'s teacher can grade submissions.'], 403);
             }
 
             $submissionId = (int) ($in['submission_id'] ?? 0);
@@ -919,33 +915,18 @@ try {
 
             $score = (float) $in['score'];
 
-            if (in_array($role, ['admin', 'super_admin'], true)) {
-                $subRows = fetch_all_rows(
-                    $conn,
-                    'SELECT cs.id, cs.student_id, cs.status, cs.days_late, ct.max_score, ct.title,
-                            ct.late_policy, ct.late_penalty_pct, ct.classroom_id, c.title AS class_title, c.teacher_id
-                     FROM classroom_submissions cs
-                     INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
-                     INNER JOIN classrooms c ON c.id = ct.classroom_id
-                     WHERE cs.id = ?
-                     LIMIT 1',
-                    'i',
-                    [$submissionId]
-                );
-            } else {
-                $subRows = fetch_all_rows(
-                    $conn,
-                    'SELECT cs.id, cs.student_id, cs.status, cs.days_late, ct.max_score, ct.title,
-                            ct.late_policy, ct.late_penalty_pct, ct.classroom_id, c.title AS class_title, c.teacher_id
-                     FROM classroom_submissions cs
-                     INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
-                     INNER JOIN classrooms c ON c.id = ct.classroom_id
-                     WHERE cs.id = ? AND c.teacher_id = ?
-                     LIMIT 1',
-                    'ii',
-                    [$submissionId, $userId]
-                );
-            }
+            $subRows = fetch_all_rows(
+                $conn,
+                'SELECT cs.id, cs.student_id, cs.status, cs.days_late, ct.max_score, ct.title,
+                        ct.late_policy, ct.late_penalty_pct, ct.classroom_id, c.title AS class_title, c.teacher_id
+                 FROM classroom_submissions cs
+                 INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                 INNER JOIN classrooms c ON c.id = ct.classroom_id
+                 WHERE cs.id = ? AND c.teacher_id = ?
+                 LIMIT 1',
+                'ii',
+                [$submissionId, $userId]
+            );
 
             if (empty($subRows)) {
                 reply(['ok' => false, 'message' => 'Submission not found or not in your class.'], 404);
@@ -963,6 +944,11 @@ try {
             // the teacher grades the work; the late penalty is the system's job
             [$finalScore, $penaltyPct] = apply_late_penalty(
                 $score, (int) $sub['days_late'], $sub['late_policy'], (int) $sub['late_penalty_pct']);
+
+            // a super admin corrected this grade on the record: regrading would quietly undo that
+            if (fetch_all_rows($conn, 'SELECT id FROM grade_corrections WHERE submission_id = ? LIMIT 1', 'i', [$submissionId])) {
+                reply(['ok' => false, 'message' => 'This grade was corrected by the super admin and can\'t be changed here.'], 409);
+            }
 
             run_exec(
                 $conn,
@@ -1003,21 +989,20 @@ try {
         // the teacher excuses a student from one assignment (sick, joined late, ...):
         // it no longer counts toward their standing and can't go missing
         if ($action === 'excuse_work') {
-            if (!$isStaff) {
-                reply(['ok' => false, 'message' => 'Only teachers or admins can excuse work.'], 403);
+            if (!$isTeacher) {
+                reply(['ok' => false, 'message' => 'Only the class\'s teacher can excuse work.'], 403);
             }
             $taskId    = (int) ($in['task_id'] ?? 0);
             $studentId = (int) ($in['student_id'] ?? 0);
-            $isAdminRole = in_array($role, ['admin', 'super_admin'], true);
             $rows = fetch_all_rows(
                 $conn,
                 'SELECT cs.id, cs.status, ct.title, c.title AS class_title
                  FROM classroom_submissions cs
                  INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                  INNER JOIN classrooms c ON c.id = ct.classroom_id
-                 WHERE cs.task_id = ? AND cs.student_id = ?' . ($isAdminRole ? '' : ' AND c.teacher_id = ?') . ' LIMIT 1',
-                $isAdminRole ? 'ii' : 'iii',
-                $isAdminRole ? [$taskId, $studentId] : [$taskId, $studentId, $userId]
+                 WHERE cs.task_id = ? AND cs.student_id = ? AND c.teacher_id = ? LIMIT 1',
+                'iii',
+                [$taskId, $studentId, $userId]
             );
             if (!$rows) {
                 reply(['ok' => false, 'message' => 'That work was not found in your class.'], 404);

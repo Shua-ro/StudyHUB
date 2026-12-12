@@ -4976,6 +4976,7 @@ const SECURITY_LABELS = {
   ANNOUNCEMENT_DELETED: "Announcement removed",
   SETTINGS_CHANGED: "Settings changed",
   BACKUP_DOWNLOADED: "Backup downloaded",
+  GRADE_CORRECTED: "Grade corrected",
   RESET_REQUESTED: "Asked for a password reset",
   RESET_APPROVED: "Password reset approved",
   RESET_DECLINED: "Password reset declined",

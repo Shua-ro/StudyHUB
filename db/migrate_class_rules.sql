@@ -36,5 +36,23 @@ INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id;
 
 DELETE FROM tasks WHERE classroom_assignment_id IS NOT NULL;
 
-INSERT INTO app_settings (setting_key, setting_value) VALUES ('schema_class_rules', '1')
+-- a super admin's grade corrections. rows are only ever added, never changed or removed by the app,
+-- so the original grade and every change to it stay on record
+CREATE TABLE IF NOT EXISTS grade_corrections (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  submission_id BIGINT UNSIGNED NOT NULL,
+  old_score     DECIMAL(6,2)    NULL,
+  new_score     DECIMAL(6,2)    NOT NULL,
+  reason        VARCHAR(255)    NOT NULL,
+  corrected_by  BIGINT UNSIGNED NULL,
+  corrected_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_gc_submission (submission_id, corrected_at),
+  CONSTRAINT fk_gc_submission FOREIGN KEY (submission_id)
+    REFERENCES classroom_submissions (id) ON DELETE CASCADE,
+  CONSTRAINT fk_gc_user FOREIGN KEY (corrected_by)
+    REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+INSERT INTO app_settings (setting_key, setting_value) VALUES ('schema_class_rules', '2')
 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);

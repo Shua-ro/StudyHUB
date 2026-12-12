@@ -65,3 +65,9 @@ only events and rules can set. Run `php tests/rules_test.php` if asked how you k
   the scheduler, a page visit or the button, and the student is still marked Missing.
 - **"What if a student joins late?"** Work that's still open is Assigned to them. Work that was
   already past due is Excused, so it doesn't count against them.
+- **"Can an admin change a grade?"** No, and not even by sending requests to the server directly:
+  only the class's own teacher posts, grades and excuses. Admins set classes up and can read every
+  gradebook. Only a **super admin** can correct a final grade (Classes → Gradebook → Correct), and
+  only on the record: a reason is required, the original score is kept, the teacher and the student
+  are notified, it shows in the security log, and the teacher can't quietly regrade it afterwards.
+  The student's submitted work can't be edited by anyone.

@@ -112,7 +112,9 @@
       (latest
         ? '<p class="sh-latest">Latest grade: <strong>' + esc(latest.title) + "</strong> · " +
           esc(num(latest.score)) + "/" + esc(num(latest.max_score)) + " (" + latestPct + "%)" +
-          (latest.penalty_pct > 0 ? " after a " + esc(num(latest.penalty_pct)) + "% late penalty" : "") + "</p>"
+          (latest.correction
+            ? " · corrected from " + esc(num(latest.correction.original_score)) + ": " + esc(latest.correction.reason)
+            : latest.penalty_pct > 0 ? " after a " + esc(num(latest.penalty_pct)) + "% late penalty" : "") + "</p>"
         : '<p class="sh-latest">No grades returned yet.</p>') +
       '<button type="button" class="sh-open-link" data-sh-open data-sh-class="' + esc(c.id) + '">Open in Classroom</button>' +
       "</div></section>"

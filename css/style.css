@@ -6493,6 +6493,29 @@ body:has(#assistant) #app {
   margin-bottom: var(--space-4);
 }
 
+/* admin Classes: the row's buttons side by side; a read-only gradebook below the list */
+.ac-actions {
+  white-space: nowrap;
+}
+#ac-gradebook {
+  margin-top: var(--space-4);
+}
+/* a grade the super admin corrected: same colour, marked with a dashed outline and its note */
+.gb-cell--corrected {
+  outline: 1px dashed var(--brand);
+  outline-offset: -3px;
+}
+/* the correction dialog: fields stacked, full width */
+#ac-correct-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+#ac-correct-form .tc-field input,
+#ac-correct-form .tc-field textarea {
+  width: 100%;
+}
+
 /* teacher Today: grid gap spaces the cards; the stacked-card margin would push the second one down */
 .th-grid > .content-card {
   margin-top: 0;

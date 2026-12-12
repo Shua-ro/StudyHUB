@@ -155,3 +155,33 @@ function clean_penalty_pct($value): int
     }
     return max(0, min(100, (int) $value));
 }
+
+// ---- grade corrections (super admin) ----
+
+const CORRECTION_REASON_MIN = 10;   // "typo" is not a reason; "Appeal approved, memo 12-03" is
+const CORRECTION_REASON_MAX = 255;
+
+// a super admin's correction of a final score: the new score and the reason, checked.
+// only graded work can be corrected, the score has to fit the assignment, and the reason is
+// required because it is what makes the change accountable
+function clean_correction(string $status, $newScore, float $maxScore, $oldScore, $reason): array
+{
+    if ($status !== 'graded') {
+        throw new InvalidArgumentException('Only graded work can have its grade corrected.');
+    }
+    if ($newScore === null || $newScore === '' || !is_numeric($newScore)) {
+        throw new InvalidArgumentException('Enter the corrected score as a number.');
+    }
+    $score = round((float) $newScore, 2);
+    if ($score < 0 || $score > $maxScore) {
+        throw new InvalidArgumentException('The score has to be between 0 and ' . rtrim(rtrim(number_format($maxScore, 2, '.', ''), '0'), '.') . '.');
+    }
+    if ($oldScore !== null && abs($score - (float) $oldScore) < 0.005) {
+        throw new InvalidArgumentException('That is already the grade.');
+    }
+    $why = trim(preg_replace('/\s+/', ' ', (string) $reason));
+    if (mb_strlen($why) < CORRECTION_REASON_MIN) {
+        throw new InvalidArgumentException('Give the reason for the correction (at least ' . CORRECTION_REASON_MIN . ' characters).');
+    }
+    return [$score, mb_substr($why, 0, CORRECTION_REASON_MAX)];
+}

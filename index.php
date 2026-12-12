@@ -339,8 +339,8 @@ function asset(string $path): string
         </div>
       </section>
 
-      <!-- admin: classes (admin_classes.js). admins set classes up and assign the teacher;
-           the numbers come from the class rules via api/gradebook.php?view=admin -->
+      <!-- admin: classes (admin_classes.js). admins set classes up, assign the teacher and can read
+           each gradebook; the numbers come from the class rules via api/gradebook.php?view=admin -->
       <section
         id="admin-classes"
         data-view="admin"
@@ -409,6 +409,46 @@ function asset(string $path): string
             </table>
           </div>
         </section>
+
+        <!-- one class's gradebook, read-only: only the class's teacher grades. a super admin can
+             correct a final grade on the record (api/gradebook.php correct_grade) -->
+        <section id="ac-gradebook" class="content-card" aria-labelledby="ac-gb-title" hidden>
+          <div class="tc-panel-head">
+            <div>
+              <h3 id="ac-gb-title">Gradebook</h3>
+              <p id="ac-gb-note" class="section-note"></p>
+            </div>
+            <button type="button" class="btn" id="ac-gb-close">Close</button>
+          </div>
+          <div id="ac-gb-body"></div>
+        </section>
+
+        <dialog id="ac-correct-dialog" class="admin-dialog" aria-labelledby="ac-correct-title">
+          <form id="ac-correct-form" class="dialog-body" novalidate>
+            <div class="dialog-header">
+              <div>
+                <h3 id="ac-correct-title">Correct grade</h3>
+                <p id="ac-correct-meta" class="section-note"></p>
+              </div>
+              <button type="button" class="btn" data-close-dialog>Cancel</button>
+            </div>
+            <p class="section-note">Only the grade changes; the student's work stays as it was turned in.
+              The original grade stays on record, and the teacher and the student are told.</p>
+            <div class="tc-field">
+              <label for="ac-correct-score">Corrected score</label>
+              <input id="ac-correct-score" name="score" type="number" step="0.01" min="0" required />
+            </div>
+            <div class="tc-field">
+              <label for="ac-correct-reason">Reason</label>
+              <textarea id="ac-correct-reason" name="reason" rows="3" maxlength="255" required
+                placeholder="e.g. Grade appeal approved by the dean, memo 12-03"></textarea>
+            </div>
+            <p class="form-message" role="alert" hidden></p>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Save correction</button>
+            </div>
+          </form>
+        </dialog>
       </section>
       <section
         id="users"
