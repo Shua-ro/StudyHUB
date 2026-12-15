@@ -908,22 +908,8 @@ function asset(string $path): string
         </div>
       </section>
       <section id="teacher-students" data-view="teacher" hidden>
-        <h2>Students</h2>
-        <p class="section-note">Students who have joined your classrooms.</p>
-        <div class="content-card">
-          <div class="table-wrapper">
-            <table class="stack-sm">
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>Submitted</th>
-                  <th>Reviewed</th>
-                </tr>
-              </thead>
-              <tbody id="teacher-student-rows"></tbody>
-            </table>
-          </div>
-        </div>
+        <!-- drawn by teacher_students.js -->
+        <div id="teacher-students-root"></div>
       </section>
       <section id="teacher-submissions" data-view="teacher" aria-labelledby="teacher-grading-title" hidden>
         <!-- drawn by teacher_grading.js: the list of work to grade, and the grader that opens over the page -->
@@ -2215,6 +2201,7 @@ function asset(string $path): string
     <script src="<?= asset('js/classroom_tasks.js') ?>" defer></script>
     <script src="<?= asset('js/teacher_home.js') ?>" defer></script>
     <script src="<?= asset('js/teacher_grading.js') ?>" defer></script>
+    <script src="<?= asset('js/teacher_students.js') ?>" defer></script>
     <script src="<?= asset('js/student_home.js') ?>" defer></script>
     <script src="<?= asset('js/admin_classes.js') ?>" defer></script>
     <script src="<?= asset('js/pomodoro.js') ?>" defer></script>

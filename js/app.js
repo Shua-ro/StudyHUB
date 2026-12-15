@@ -6018,17 +6018,6 @@ function renderClassroom() {
       const effectiveStudents = (Array.isArray(studentList) && studentList.length)
         ? studentList
         : apiStudents;
-      const sr = document.querySelector("#teacher-student-rows");
-      if (sr) {
-        sr.innerHTML =
-          effectiveStudents
-            .map(
-              (student) =>
-                `<tr><td>${escapeHTML(student.name)}</td><td>${student.submitted ?? 0}</td><td>${student.reviewed ?? 0}</td></tr>`
-            )
-            .join("") ||
-          '<tr><td colspan="3">No students have joined your classrooms yet.</td></tr>';
-      }
   const subr = document.querySelector("#teacher-submission-rows");
   if (subr)
     subr.innerHTML =

@@ -1037,83 +1037,6 @@
     });
   }
 
-  function renderDeduplicatedStudents() {
-    var studentRowsEl = byId("teacher-student-rows");
-    if (!studentRowsEl) return;
-
-    var roster = getAvailableStudents();
-
-    if (!roster.length) {
-      studentRowsEl.innerHTML =
-        '<tr><td colspan="3" class="section-note">No students have joined your classes yet.</td></tr>';
-      return;
-    }
-
-    var byStudent = {};
-    var order = [];
-
-    for (var i = 0; i < roster.length; i++) {
-      var st = roster[i];
-      var sid = String(st.id);
-      if (!byStudent[sid]) {
-        byStudent[sid] = {
-          id: st.id,
-          name: st.name,
-          classes: [],
-          classIds: {}
-        };
-        order.push(sid);
-      }
-      var cid = String(st.classroom_id || "");
-      if (cid && !byStudent[sid].classIds[cid]) {
-        byStudent[sid].classIds[cid] = true;
-        byStudent[sid].classes.push(st.classroom_title || "Class #" + cid);
-      }
-    }
-
-    studentRowsEl.innerHTML = order
-      .map(function (sid) {
-        var entry = byStudent[sid];
-        var subCount = 0;
-        var revCount = 0;
-        var assignedTotal = 0;
-
-        for (var t = 0; t < taskState.tasks.length; t++) {
-          if (entry.classIds[String(taskState.tasks[t].classroom_id)]) {
-            assignedTotal++;
-          }
-        }
-
-        for (var j = 0; j < taskState.submissions.length; j++) {
-          var item = taskState.submissions[j];
-          if (Number(item.student_id) === Number(entry.id)) {
-            subCount++;
-            if (item.status === "graded") revCount++;
-          }
-        }
-
-        var badgesHtml = entry.classes
-          .map(function (cTitle) {
-            return '<span class="ctask-pill ctask-pill--muted">' + escapeHtml(cTitle) + "</span>";
-          })
-          .join(" ");
-
-        var submittedText =
-          assignedTotal > 0 ? subCount + " / " + assignedTotal : String(subCount);
-
-        return [
-          "<tr>",
-          "  <td>",
-          "    <div><strong>" + escapeHtml(entry.name) + "</strong></div>",
-          '    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.3rem;">' + badgesHtml + "</div>",
-          "  </td>",
-          "  <td>" + submittedText + "</td>",
-          "  <td>" + revCount + "</td>",
-          "</tr>"
-        ].join("\n");
-      })
-      .join("");
-  }
 
   function renderTeacherTaskSections() {
     var m = taskState.metrics || {};
@@ -1216,8 +1139,6 @@
           .join("");
       }
     }
-
-    renderDeduplicatedStudents();
 
     var barsEl = byId("teacher-analytics-bars");
     if (barsEl) {

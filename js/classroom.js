@@ -105,22 +105,6 @@
         window.classroomState = state;
         renderJoinRequests();
         renderStudentView();
-        var studentRowsEl = byId("teacher-student-rows");
-        if (studentRowsEl && state.students.length) {
-          studentRowsEl.innerHTML = state.students
-            .map(function (student) {
-              return (
-                "<tr><td>" +
-                escapeHtml(student.name) +
-                "</td><td>" +
-                escapeHtml(student.submitted != null ? student.submitted : 0) +
-                "</td><td>" +
-                escapeHtml(student.reviewed != null ? student.reviewed : 0) +
-                "</td></tr>"
-              );
-            })
-            .join("");
-        }
       })
       .catch(function (err) {
         console.error("[classroom.js] load error:", err);

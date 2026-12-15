@@ -5,6 +5,7 @@
 //   GET ?view=student                 my classes: standing, Due soon / Missing / Turned in / Returned
 //   GET ?view=teacher                 my classes: Needs grading, At risk, Upcoming deadlines
 //   GET ?view=class&class_id=N        one class's gradebook: students x assignments (teacher/admin)
+//   GET ?view=roster                  every student in every class I teach, one row per student per class
 //   GET ?view=admin                   every class: on-time rate, missing, at risk (reports.view)
 //   POST {action: 'run_sweep'}        run the deadline sweep now (classes.manage)
 //   POST {action: 'correct_grade', submission_id, score, reason}
@@ -305,6 +306,86 @@ function class_view($conn, array $user, int $classId): array
     return ['class' => $class, 'assignments' => $assignments, 'students' => $students];
 }
 
+// the Students page: one row per student per class, never merged across classes.
+// numbers come from class_standings() (the same rules as the gradebook and Today);
+// status: at_risk = the existing at-risk rules; watch = not at risk but has at least one
+// missing assignment (the rules have no watch concept, so this is defined narrowly);
+// on_track = everything else.
+function roster_view($conn, array $user): array
+{
+    $ids = teacher_class_ids($conn, $user);
+    $now = db_now($conn);
+    if (!$ids) {
+        return ['now' => $now, 'classes' => [], 'students' => []];
+    }
+    $in = implode(',', $ids);   // integers only
+
+    $classes = rows($conn,
+        "SELECT c.id, c.title, c.section, c.term FROM classrooms c WHERE c.id IN ($in) ORDER BY c.title, c.section, c.id");
+
+    $emails = [];
+    foreach (rows($conn,
+        "SELECT DISTINCT u.id, u.username FROM classroom_members cm
+         INNER JOIN users u ON u.id = cm.student_id WHERE cm.classroom_id IN ($in)") as $r) {
+        $emails[(int) $r['id']] = $r['username'];
+    }
+
+    // each student's work in each class, for the record shown beside a row
+    $work = [];
+    $lastIn = [];
+    foreach (rows($conn,
+        "SELECT cs.id AS submission_id, cs.student_id, cs.status, cs.is_late, cs.days_late, cs.score,
+                cs.submitted_at, cs.graded_at, ct.id AS task_id, ct.classroom_id, ct.title, ct.due_at,
+                ct.max_score, ct.closed_at
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id AND cm.student_id = cs.student_id
+         WHERE ct.classroom_id IN ($in)
+         ORDER BY ct.due_at IS NULL, ct.due_at, ct.id") as $r) {
+        $cid = (int) $r['classroom_id'];
+        $sid = (int) $r['student_id'];
+        $work[$cid][$sid][] = [
+            'submission_id' => (int) $r['submission_id'],
+            'task_id'       => (int) $r['task_id'],
+            'title'         => $r['title'],
+            'due_at'        => $r['due_at'],
+            'status'        => $r['status'],
+            'is_late'       => (bool) $r['is_late'],
+            'days_late'     => (int) $r['days_late'],
+            'score'         => $r['score'] === null ? null : (float) $r['score'],
+            'max_score'     => (float) $r['max_score'],
+            'submitted_at'  => $r['submitted_at'],
+        ];
+        if ($r['submitted_at'] !== null && ($lastIn[$cid][$sid] ?? '') < $r['submitted_at']) {
+            $lastIn[$cid][$sid] = $r['submitted_at'];
+        }
+    }
+
+    $students = [];
+    foreach ($classes as $c) {
+        $cid = (int) $c['id'];
+        foreach (class_standings($conn, $cid) as $s) {
+            $sid = (int) $s['student_id'];
+            $status = $s['at_risk'] ? 'at_risk' : ($s['missing'] > 0 ? 'watch' : 'on_track');
+            $students[] = [
+                'student_id'   => $sid,
+                'name'         => $s['name'],
+                'email'        => $emails[$sid] ?? '',
+                'classroom_id' => $cid,
+                'average'      => $s['average'],
+                'missing'      => (int) $s['missing'],
+                'late'         => (int) $s['late'],
+                'pending'      => (int) $s['pending'],
+                'last_submitted_at' => $lastIn[$cid][$sid] ?? null,
+                'status'       => $status,
+                'reasons'      => $s['at_risk'],
+                'work'         => $work[$cid][$sid] ?? [],
+            ];
+        }
+    }
+    return ['now' => $now, 'classes' => array_map(fn ($c) => ['id' => (int) $c['id']] + $c, $classes), 'students' => $students];
+}
+
 function admin_view($conn): array
 {
     $classes = rows($conn,
@@ -461,13 +542,13 @@ try {
         }
         reply(['ok' => true] + student_view($conn, (int) $user['id']));
     }
-    if ($view === 'teacher' || $view === 'class') {
+    if ($view === 'teacher' || $view === 'class' || $view === 'roster') {
         if (!in_array($role, ['teacher', 'admin', 'super_admin'], true)) {
             reply(['ok' => false, 'message' => 'This view is for teachers.'], 403);
         }
-        reply(['ok' => true] + ($view === 'teacher'
-            ? teacher_view($conn, $user)
-            : class_view($conn, $user, (int) ($_GET['class_id'] ?? 0))));
+        reply(['ok' => true] + ($view === 'teacher' ? teacher_view($conn, $user)
+            : ($view === 'roster' ? roster_view($conn, $user)
+            : class_view($conn, $user, (int) ($_GET['class_id'] ?? 0)))));
     }
     if ($view === 'admin') {
         $denied = permission_denied($user, 'reports.view');

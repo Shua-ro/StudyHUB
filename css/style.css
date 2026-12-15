@@ -9682,3 +9682,673 @@ body.tg-open {
   align-items: center;
   text-align: center;
 }
+
+/* ===== TEACHER STUDENTS (redesign) =====
+   teacher_students.js fills #teacher-students-root and builds #ts-drawer, the slide-over record.
+   one flat list with hairline dividers, grey initials, status as coloured text */
+#teacher-students .ts-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 2.125rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+#teacher-students .ts-sum {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 0.9375rem;
+}
+
+#teacher-students .ts-sum b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+#teacher-students .ts-sum b.ts-risk {
+  color: var(--danger);
+}
+
+.ts-classbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 22px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ts-picker {
+  position: relative;
+}
+
+.ts-picker::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 15px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--text-3);
+  border-bottom: 2px solid var(--text-3);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+#teacher-students .ts-picker select {
+  appearance: none;
+  width: auto;
+  min-width: 300px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 9px 38px 9px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+#teacher-students .ts-picker select:focus,
+#teacher-students .ts-search:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+  outline: none;
+}
+
+.ts-meta {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.ts-meta b {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.ts-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+#teacher-students .ts-search {
+  width: 260px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  font-size: 0.8125rem;
+}
+
+.ts-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface-2);
+}
+
+.ts-seg--end {
+  margin-left: auto;
+}
+
+#teacher-students .ts-seg button {
+  min-height: 0;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: calc(var(--r-control) - 3px);
+  background: none;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transform: none;
+}
+
+#teacher-students .ts-seg button:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+#teacher-students .ts-seg button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+:root[data-theme="dark"] #teacher-students .ts-seg button[aria-pressed="true"] {
+  background: var(--surface-hover);
+  box-shadow: none;
+}
+
+.ts-seg i {
+  margin-left: 5px;
+  color: var(--text-3);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.ts-cols,
+#teacher-students .ts-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 100px 80px 80px 130px 100px;
+  align-items: center;
+  gap: 16px;
+}
+
+.ts-cols {
+  padding: 18px 12px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.ts-cols[hidden] {
+  display: none;
+}
+
+.ts-cols span:nth-child(n + 2),
+#teacher-students .ts-row > span:nth-child(n + 2) {
+  text-align: right;
+}
+
+#teacher-students .ts-row {
+  width: 100%;
+  min-height: 0;
+  padding: 11px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: left;
+  transform: none;
+}
+
+#teacher-students .ts-row:hover {
+  background: var(--surface-hover);
+}
+
+#teacher-students .ts-row.is-open {
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+#teacher-students .ts-row:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.ts-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ts-who > span:last-child {
+  min-width: 0;
+}
+
+.ts-who b,
+.ts-who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ts-who b {
+  font-weight: 600;
+}
+
+.ts-who small {
+  color: var(--text-3);
+  font-size: 0.78rem;
+}
+
+.ts-av {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.ts-av--lg {
+  width: 44px;
+  height: 44px;
+  font-size: 0.875rem;
+}
+
+.ts-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ts-std {
+  font-weight: 600;
+}
+
+.ts-zero {
+  color: var(--text-3);
+}
+
+.ts-miss {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.ts-st {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.ts-st--risk {
+  color: var(--danger);
+}
+
+.ts-st--watch {
+  color: var(--amber);
+}
+
+.ts-st--ok {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.ts-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 12px;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.ts-pager div {
+  display: flex;
+  gap: 6px;
+}
+
+.ts-empty {
+  margin: 0;
+  padding: 40px 12px;
+  color: var(--text-2);
+}
+
+/* buttons: the list pager and the drawer footer */
+#teacher-students .ts-btn,
+#ts-drawer .ts-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+#teacher-students .ts-btn:hover:not(:disabled),
+#ts-drawer .ts-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--text-3);
+}
+
+#ts-drawer .ts-btn--pri {
+  border-color: var(--brand);
+  background: var(--brand) !important;
+  color: var(--on-brand);
+}
+
+#ts-drawer .ts-btn--pri:hover:not(:disabled) {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover) !important;
+}
+
+#teacher-students .ts-link,
+#ts-drawer .ts-link {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 600;
+  transform: none;
+}
+
+#teacher-students .ts-link:hover:not(:disabled),
+#ts-drawer .ts-link:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+#ts-drawer .ts-link--u {
+  color: var(--text-2);
+  text-decoration: underline;
+}
+
+/* the student's record */
+.ts-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  background: rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.ts-scrim.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ts-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 62;
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100vw);
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  transform: translateX(100%);
+  transition: transform 0.2s ease-out;
+}
+
+.ts-drawer[hidden] {
+  display: none;
+}
+
+.ts-drawer.is-on {
+  transform: none;
+}
+
+.ts-dh {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+#ts-drawer .ts-dh h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.4375rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+#ts-drawer .ts-dh p {
+  margin: 2px 0 0;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+#ts-drawer .ts-x {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--text-2);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.ts-db {
+  flex: 1;
+  padding: 18px 24px;
+  overflow: auto;
+}
+
+.ts-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-bottom: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+}
+
+.ts-facts > div {
+  padding: 12px 14px;
+}
+
+.ts-facts > div + div {
+  border-left: 1px solid var(--border);
+}
+
+.ts-facts small {
+  display: block;
+  color: var(--text-3);
+  font-size: 0.75rem;
+}
+
+.ts-facts b {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+}
+
+.ts-say {
+  margin: 0 0 18px;
+  color: var(--text-2);
+}
+
+.ts-say b {
+  color: var(--text);
+}
+
+.ts-h3 {
+  margin: 0 0 4px;
+  color: var(--text-3);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.ts-none {
+  margin: 0;
+  padding: 10px 0;
+  color: var(--text-2);
+}
+
+.ts-task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ts-task b {
+  font-size: 0.84rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ts-task small {
+  grid-column: 1;
+  color: var(--text-3);
+  font-size: 0.78rem;
+}
+
+.ts-r {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.ts-r.is-missing {
+  color: var(--amber);
+}
+
+.ts-r.is-up {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.ts-late {
+  color: var(--amber);
+  font-weight: 500;
+}
+
+.ts-also {
+  margin: 20px 0 0;
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.ts-df {
+  display: flex;
+  gap: 8px;
+  padding: 14px 24px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 760px) {
+  .ts-classbar {
+    flex-wrap: wrap;
+  }
+
+  .ts-picker {
+    flex: 1 1 100%;
+  }
+
+  #teacher-students .ts-picker select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  #teacher-students .ts-search {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .ts-tools {
+    gap: 10px;
+  }
+
+  .ts-seg {
+    display: flex;
+    width: 100%;
+  }
+
+  .ts-seg--end {
+    margin-left: 0;
+  }
+
+  #teacher-students .ts-seg button {
+    flex: 1;
+    min-height: 44px;
+    padding: 5px 6px;
+  }
+
+  .ts-cols {
+    display: none;
+  }
+
+  #teacher-students .ts-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    min-height: 56px;
+    padding: 12px 4px;
+  }
+
+  #teacher-students .ts-row > span:nth-child(3),
+  #teacher-students .ts-row > span:nth-child(4),
+  #teacher-students .ts-row > span:nth-child(5) {
+    display: none;
+  }
+
+  #teacher-students .ts-row > span:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  #teacher-students .ts-row > span:nth-child(6) {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+  }
+
+  #teacher-students .ts-row .ts-who {
+    grid-row: 1 / span 2;
+  }
+
+  #teacher-students .ts-btn,
+  #ts-drawer .ts-btn {
+    min-height: 44px;
+  }
+
+  #ts-drawer {
+    width: 100vw;
+    border-left: 0;
+  }
+
+  #ts-drawer .ts-x {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  #ts-drawer .ts-task .ts-link {
+    display: inline-block;
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  .ts-dh,
+  .ts-db,
+  .ts-df {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .ts-df .ts-btn {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-drawer,
+  .ts-scrim {
+    transition: none;
+  }
+}
