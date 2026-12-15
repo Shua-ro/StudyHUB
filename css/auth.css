@@ -110,6 +110,13 @@ a {
   width: min(100%, 380px);
 }
 
+/* empty block the height of the wordmark, so the form centres in the column */
+.auth-content::after {
+  content: "";
+  height: 44px;
+  flex: none;
+}
+
 /* wordmark, top-left of the column */
 .brand {
   display: inline-flex;
@@ -375,7 +382,8 @@ a {
 /* sign-up / log-in switch, pinned to the bottom of the form side */
 .auth-switch {
   font-size: 14px;
-  text-align: left;
+  margin-top: 4px; /* 24px under the main button with the 20px gap */
+  text-align: center;
 }
 
 .auth-footer a {
