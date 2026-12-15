@@ -200,6 +200,7 @@ try {
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                      INNER JOIN classrooms c ON c.id = ct.classroom_id
                      INNER JOIN users u ON u.id = cs.student_id
+                     INNER JOIN classroom_members cmx ON cmx.classroom_id = c.id AND cmx.student_id = cs.student_id
                      WHERE cs.status IN (\'submitted\', \'graded\')
                      ORDER BY cs.submitted_at DESC, cs.id DESC'
                 );
@@ -251,6 +252,7 @@ try {
                      INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                      INNER JOIN classrooms c ON c.id = ct.classroom_id
                      INNER JOIN users u ON u.id = cs.student_id
+                     INNER JOIN classroom_members cmx ON cmx.classroom_id = c.id AND cmx.student_id = cs.student_id
                      WHERE c.teacher_id = ? AND cs.status IN (\'submitted\', \'graded\')
                      ORDER BY cs.submitted_at DESC, cs.id DESC',
                     'i',
@@ -377,8 +379,7 @@ try {
             foreach ($tasks as &$row) {
                 $timing = submission_timing($row['due_at'], $now, $row['late_policy']);
                 $row['status_label'] = submission_status_label($row['submission_status'], (bool) $row['is_late']);
-                $row['can_submit'] = !in_array($row['submission_status'], ['graded', 'excused'], true)
-                    && $timing['state'] !== 'closed';
+                $row['can_submit'] = can_update_submission($row['submission_status'], (bool) $row['is_late'], $timing['state']);
                 $row['would_be_late'] = $timing['state'] === 'late';
             }
             unset($row);
@@ -613,6 +614,17 @@ try {
                 reply(['ok' => false, 'message' => $e->getMessage()], 400);
             }
 
+            // moving the deadline earlier must not turn work that was on time into late work.
+            // work that was already late stays late either way, so only on-time work counts
+            $latest = fetch_all_rows($conn,
+                "SELECT MAX(submitted_at) AS latest FROM classroom_submissions WHERE task_id = ? AND status IN ('submitted', 'graded') AND is_late = 0",
+                'i', [$taskId]);
+            $latestAt = $latest[0]['latest'] ?? null;
+            if (!deadline_change_allowed($old['due_at'], $dueAt, $latestAt)) {
+                reply(['ok' => false, 'message' => 'Students turned in work on time up to '
+                    . date('M j, g:i A', strtotime($latestAt)) . ', so the deadline can\'t move earlier than that.'], 400);
+            }
+
             $stored = [];
             mysqli_begin_transaction($conn);
             try {
@@ -752,7 +764,7 @@ try {
 
             $existingSub = fetch_all_rows(
                 $conn,
-                'SELECT id, status FROM classroom_submissions WHERE task_id = ? AND student_id = ? LIMIT 1',
+                'SELECT id, status, is_late FROM classroom_submissions WHERE task_id = ? AND student_id = ? LIMIT 1',
                 'ii',
                 [$taskId, $userId]
             );
@@ -768,6 +780,11 @@ try {
             if ($timing['state'] === 'closed') {
                 reply(['ok' => false, 'message' => 'This assignment closed on '
                     . date('M j, g:i A', strtotime($chkRows[0]['due_at'])) . '. Late work is not accepted.'], 403);
+            }
+            // on-time work is locked once the deadline passes (includes/assignment_rules.php)
+            if (!can_update_submission($workStatus, (bool) ($existingSub[0]['is_late'] ?? 0), $timing['state'])) {
+                reply(['ok' => false, 'message' => 'You turned this in on time, so it is locked now that the deadline has passed. '
+                    . 'Ask your teacher if something needs fixing.'], 403);
             }
             $isLate   = $timing['state'] === 'late' ? 1 : 0;
             $daysLate = $timing['days_late'];

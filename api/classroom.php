@@ -2,7 +2,9 @@
 // classes: create/list/search/edit/delete, join by code, class posts.
 // class tasks + submissions are in classroom_tasks.php
 //   GET  ?q=word   search
-//   POST action = join_class | create_class | assign_teacher | update_class | delete_class | create_post | delete_post
+//   POST action = join_class | approve_join | decline_join | remove_student
+//               | create_class | assign_teacher | update_class | delete_class | create_post | delete_post
+// joining with the code only asks to join: the class's teacher (or an admin) approves it first
 // an admin sets classes up (create, assign the teacher, delete: permission classes.manage);
 // the assigned teacher runs the class (edit its details, post, assign work)
 ob_start();
@@ -52,6 +54,47 @@ function active_teacher($conn, int $id): ?array
     return mysqli_fetch_assoc(mysqli_stmt_get_result($stmt)) ?: null;
 }
 
+// who may change a class's roster (approve, decline, remove): its own teacher, or an admin who
+// sets classes up (classes.manage). returns the class row, or replies 403/404
+function roster_class($conn, array $user, int $classroomId): array
+{
+    $stmt = mysqli_prepare($conn, 'SELECT id, title, teacher_id, class_code FROM classrooms WHERE id = ?');
+    mysqli_stmt_bind_param($stmt, 'i', $classroomId);
+    mysqli_stmt_execute($stmt);
+    $class = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    if (!$class) {
+        reply(['ok' => false, 'message' => 'That class was not found.'], 404);
+    }
+    $isTeacher = ($user['role'] ?? '') === 'teacher' && (int) $class['teacher_id'] === (int) $user['id'];
+    if (!$isTeacher && permission_denied($user, 'classes.manage') !== null) {
+        reply(['ok' => false, 'message' => "Only the class's teacher or an admin can change who is in it."], 403);
+    }
+    return $class;
+}
+
+// join requests the viewer can see: a student's own, a teacher's classes', or every class for admins
+function join_requests_for($conn, string $role, int $userId, bool $isAdmin): array
+{
+    $select = 'SELECT r.id, r.classroom_id, r.student_id, r.status, r.requested_at, r.decided_at,
+                      u.display_name AS student_name, c.title AS classroom_title, c.class_code,
+                      t.display_name AS teacher_name
+               FROM class_join_requests r
+               INNER JOIN users u ON u.id = r.student_id
+               INNER JOIN classrooms c ON c.id = r.classroom_id
+               LEFT JOIN users t ON t.id = c.teacher_id ';
+    if ($role === 'student') {
+        $stmt = mysqli_prepare($conn, $select . 'WHERE r.student_id = ? ORDER BY r.requested_at DESC');
+        mysqli_stmt_bind_param($stmt, 'i', $userId);
+    } elseif ($isAdmin) {
+        $stmt = mysqli_prepare($conn, $select . "WHERE r.status = 'pending' ORDER BY r.requested_at");
+    } else {
+        $stmt = mysqli_prepare($conn, $select . "WHERE r.status = 'pending' AND c.teacher_id = ? ORDER BY r.requested_at");
+        mysqli_stmt_bind_param($stmt, 'i', $userId);
+    }
+    mysqli_stmt_execute($stmt);
+    return mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+}
+
 function generate_class_code($conn)
 {
     for ($i = 0; $i < 10; $i++) {
@@ -69,6 +112,7 @@ function generate_class_code($conn)
 
 try {
     $user = api_user();
+    ensure_class_rules_schema($conn);   // class_join_requests
 
     $userId  = (int) $user['id'];
     $role    = (string) ($user['role'] ?? 'student');
@@ -246,6 +290,7 @@ try {
             'classrooms' => $classrooms,
             'posts'      => $posts,
             'students'   => $students,
+            'join_requests' => join_requests_for($conn, $role, $userId, $isAdmin),
         ]);
     }
 
@@ -287,27 +332,126 @@ try {
                 reply(['ok' => false, 'message' => 'You have already joined this class.'], 409);
             }
 
+            // the code alone doesn't make a member: the teacher approves first, so a leaked code
+            // can't let strangers in. asking again after a decline puts the request back in the queue
+            $pending = mysqli_prepare($conn,
+                "SELECT status FROM class_join_requests WHERE classroom_id = ? AND student_id = ? LIMIT 1");
+            mysqli_stmt_bind_param($pending, 'ii', $classroomId, $userId);
+            mysqli_stmt_execute($pending);
+            $existing = mysqli_fetch_assoc(mysqli_stmt_get_result($pending));
+            if ($existing && $existing['status'] === 'pending') {
+                reply(['ok' => false, 'message' => 'You already asked to join ' . $classroom['title']
+                    . '. It is waiting for your teacher to approve it.'], 409);
+            }
+
             $ins = mysqli_prepare(
                 $conn,
-                'INSERT INTO classroom_members (classroom_id, student_id) VALUES (?, ?)'
+                "INSERT INTO class_join_requests (classroom_id, student_id, status) VALUES (?, ?, 'pending')
+                 ON DUPLICATE KEY UPDATE status = 'pending', requested_at = NOW(), decided_at = NULL, decided_by = NULL"
             );
             mysqli_stmt_bind_param($ins, 'ii', $classroomId, $userId);
             mysqli_stmt_execute($ins);
 
-            write_audit($conn, $userId, 'JOIN', 'classroom', 'CLASS-' . $classroomId, $code);
-            create_rows_for_new_member($conn, $classroomId, $userId);   // open work is assigned, past work excused
+            write_audit($conn, $userId, 'JOIN_REQUEST', 'classroom', 'CLASS-' . $classroomId, $code);
             notify_users(
                 $conn,
                 [(int) $classroom['teacher_id']],
-                'student_joined',
-                $user['name'] . ' joined ' . $classroom['title'],
-                null,
-                'teacher-students',
+                'join_requested',
+                $user['name'] . ' asked to join ' . $classroom['title'],
+                'Approve or decline it in the class\'s People tab.',
+                'teacher-classroom',
                 $userId,
-                'classroom_member',
+                'join_request',
                 'CLASS-' . $classroomId . '-U' . $userId
             );
-            reply(['ok' => true, 'message' => 'Joined ' . $classroom['title'] . '!']);
+            reply(['ok' => true, 'message' => 'Request sent. You will be added to ' . $classroom['title']
+                . ' when your teacher approves it.']);
+        }
+
+        if (in_array($action, ['approve_join', 'decline_join'], true)) {
+            $stmt = mysqli_prepare($conn,
+                "SELECT id, classroom_id, student_id FROM class_join_requests WHERE id = ? AND status = 'pending'");
+            $requestId = (int) ($in['request_id'] ?? 0);
+            mysqli_stmt_bind_param($stmt, 'i', $requestId);
+            mysqli_stmt_execute($stmt);
+            $request = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+            if (!$request) {
+                reply(['ok' => false, 'message' => 'That request was already handled.'], 404);
+            }
+            $class = roster_class($conn, $user, (int) $request['classroom_id']);
+            $classroomId = (int) $class['id'];
+            $studentId = (int) $request['student_id'];
+
+            if ($action === 'decline_join') {
+                $upd = mysqli_prepare($conn,
+                    "UPDATE class_join_requests SET status = 'declined', decided_at = NOW(), decided_by = ? WHERE id = ?");
+                mysqli_stmt_bind_param($upd, 'ii', $userId, $requestId);
+                mysqli_stmt_execute($upd);
+                write_audit($conn, $userId, 'JOIN_DECLINED', 'classroom', 'CLASS-' . $classroomId, 'student ' . $studentId);
+                notify_users($conn, [$studentId], 'join_declined', 'Your request to join ' . $class['title'] . ' was declined',
+                    'If you think this is a mistake, talk to your teacher.', 'student-classroom', $userId,
+                    'join_request', 'CLASS-' . $classroomId . '-U' . $studentId);
+                reply(['ok' => true, 'message' => 'Request declined.']);
+            }
+
+            mysqli_begin_transaction($conn);
+            try {
+                $ins = mysqli_prepare($conn, 'INSERT IGNORE INTO classroom_members (classroom_id, student_id) VALUES (?, ?)');
+                mysqli_stmt_bind_param($ins, 'ii', $classroomId, $studentId);
+                mysqli_stmt_execute($ins);
+                $del = mysqli_prepare($conn, 'DELETE FROM class_join_requests WHERE id = ?');
+                mysqli_stmt_bind_param($del, 'i', $requestId);
+                mysqli_stmt_execute($del);
+                create_rows_for_new_member($conn, $classroomId, $studentId);   // open work is assigned, past work excused
+                mysqli_commit($conn);
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                throw $e;
+            }
+            write_audit($conn, $userId, 'JOIN_APPROVED', 'classroom', 'CLASS-' . $classroomId, 'student ' . $studentId);
+            notify_users($conn, [$studentId], 'join_approved', 'You joined ' . $class['title'],
+                'Your teacher approved your request. The class\'s work is on your Classroom page.', 'student-classroom',
+                $userId, 'classroom_member', 'CLASS-' . $classroomId . '-U' . $studentId);
+            reply(['ok' => true, 'message' => 'Approved. They are in the class now.']);
+        }
+
+        if ($action === 'remove_student') {
+            $class = roster_class($conn, $user, (int) ($in['classroom_id'] ?? 0));
+            $classroomId = (int) $class['id'];
+            $studentId = (int) ($in['student_id'] ?? 0);
+            $check = mysqli_prepare($conn, 'SELECT id FROM classroom_members WHERE classroom_id = ? AND student_id = ?');
+            mysqli_stmt_bind_param($check, 'ii', $classroomId, $studentId);
+            mysqli_stmt_execute($check);
+            if (!mysqli_fetch_assoc(mysqli_stmt_get_result($check))) {
+                reply(['ok' => false, 'message' => 'That student is not in this class.'], 404);
+            }
+
+            // their open work goes (so the deadline check stops marking it missing); work they turned in
+            // and grades stay on record, including any grade corrections
+            mysqli_begin_transaction($conn);
+            try {
+                $del = mysqli_prepare($conn,
+                    "DELETE cs FROM classroom_submissions cs
+                     INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                     WHERE ct.classroom_id = ? AND cs.student_id = ? AND cs.status IN ('assigned', 'missing', 'excused')");
+                mysqli_stmt_bind_param($del, 'ii', $classroomId, $studentId);
+                mysqli_stmt_execute($del);
+                $del = mysqli_prepare($conn, 'DELETE FROM classroom_members WHERE classroom_id = ? AND student_id = ?');
+                mysqli_stmt_bind_param($del, 'ii', $classroomId, $studentId);
+                mysqli_stmt_execute($del);
+                $del = mysqli_prepare($conn, 'DELETE FROM class_join_requests WHERE classroom_id = ? AND student_id = ?');
+                mysqli_stmt_bind_param($del, 'ii', $classroomId, $studentId);
+                mysqli_stmt_execute($del);
+                mysqli_commit($conn);
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                throw $e;
+            }
+            write_audit($conn, $userId, 'STUDENT_REMOVED', 'classroom', 'CLASS-' . $classroomId, 'student ' . $studentId);
+            notify_users($conn, [$studentId], 'removed_from_class', 'You were removed from ' . $class['title'],
+                'Work you turned in and your grades are kept on record.', 'student-classroom', $userId,
+                'classroom_member', 'CLASS-' . $classroomId . '-U' . $studentId);
+            reply(['ok' => true, 'message' => 'Removed from ' . $class['title'] . '.']);
         }
 
         if (!$isStaff) {

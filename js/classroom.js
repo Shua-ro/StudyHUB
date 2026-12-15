@@ -1,4 +1,4 @@
-// student classroom page: joined classes, updates, join form (teacher one is teacher_classroom.js)
+// student classroom page: loads joined classes and posts, join form (teacher one is teacher_classroom.js)
 (function () {
   var API_URL = "api/classroom.php";
 
@@ -7,6 +7,7 @@
     classrooms: [],
     posts: [],
     students: [],
+    joinRequests: [],
     query: ""
   };
 
@@ -60,78 +61,32 @@
     });
   }
 
-  function findClassById(classId) {
-    for (var i = 0; i < state.classrooms.length; i++) {
-      if (Number(state.classrooms[i].id) === Number(classId)) {
-        return state.classrooms[i];
-      }
-    }
-    return null;
-  }
-
+  // the student page (class switcher, class header, work, posts) is drawn by classroom_tasks.js,
+  // which also has the tasks; this file only loads the classes and posts and handles joining
   function renderStudentView() {
-    var studentCardsEl = byId("student-class-cards");
-    var studentDetailEl = byId("student-class-detail");
-    if (!studentCardsEl) return;
-
-    if (!state.classrooms.length) {
-      studentCardsEl.innerHTML =
-        '<p class="section-note">You have not joined any classes yet. Click "+ Join class" and enter your teacher\'s code.</p>';
-      if (studentDetailEl) studentDetailEl.hidden = true;
-      return;
-    }
-
-    studentCardsEl.innerHTML = state.classrooms
-      .map(function (cls) {
-        var meta = [cls.subject, cls.section, cls.teacher_name || "Instructor"]
-          .filter(Boolean)
-          .map(escapeHtml)
-          .join(" · ");
-        return (
-          '<article class="content-card class-card" data-class-id="' + escapeHtml(cls.id) + '">' +
-          '<div class="class-card-head"><h3>' + escapeHtml(cls.title) + "</h3>" +
-          '<span class="class-card-code" title="Class code">' + escapeHtml(cls.class_code) + "</span></div>" +
-          '<p class="class-card-meta">' + meta + "</p>" +
-          "</article>"
-        );
-      })
-      .join("");
-
-    if (studentDetailEl) {
-      studentDetailEl.hidden = false;
-      var postsHeading = '<h3 class="ctask-section-title">Class posts</h3>';
-      if (!state.posts.length) {
-        studentDetailEl.innerHTML =
-          postsHeading + '<p class="section-note">Nothing posted yet. Announcements and materials from your teachers show up here.</p>';
-      } else {
-        var studentPosts = state.posts.map(function (p) {
-          var cls = findClassById(p.classroom_id);
-          var meta = [cls ? cls.title : "Class", p.author_name || "Teacher", postDate(p.created_at)]
-            .filter(Boolean)
-            .map(escapeHtml)
-            .join(" · ");
-          return (
-            '<article class="content-card class-post">' +
-            "<h4>" + escapeHtml(p.title) + "</h4>" +
-            '<p class="class-card-meta">' + meta + "</p>" +
-            '<p class="class-post-body">' + escapeHtml(p.content) + "</p>" +
-            "</article>"
-          );
-        });
-        studentDetailEl.innerHTML = postsHeading + studentPosts.join("");
-      }
-    }
+    if (window.renderStudentClassroom) window.renderStudentClassroom();
   }
 
-  // "2026-12-06 14:05:00" -> "Dec 6, 2026"
-  function postDate(value) {
-    if (!value) return "";
-    var d = new Date(String(value).replace(" ", "T"));
-    return isNaN(d) ? String(value) : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  // classes the student asked to join: waiting for the teacher, or declined (they can ask again)
+  function renderJoinRequests() {
+    var el = byId("student-join-pending");
+    if (!el) return;
+    var reqs = state.joinRequests;
+    el.hidden = !reqs.length;
+    el.innerHTML = reqs.map(function (r) {
+      var declined = r.status === "declined";
+      return (
+        '<li class="sc-pending-item' + (declined ? " is-declined" : "") + '">' +
+        "<strong>" + escapeHtml(r.classroom_title) + "</strong> " +
+        "<span>" + (declined
+          ? "Your request was declined. Talk to your teacher if this is a mistake."
+          : "Waiting for " + escapeHtml(r.teacher_name || "your teacher") + " to approve your request.") +
+        "</span></li>"
+      );
+    }).join("");
   }
 
-  function loadClassroom() {
-    var url = state.query
+  function loadClassroom() {    var url = state.query
       ? API_URL + "?q=" + encodeURIComponent(state.query)
       : API_URL;
 
@@ -146,7 +101,9 @@
         state.classrooms = Array.isArray(data.classrooms) ? data.classrooms : [];
         state.posts = Array.isArray(data.posts) ? data.posts : [];
         state.students = Array.isArray(data.students) ? data.students : [];
+        state.joinRequests = state.role === "student" && Array.isArray(data.join_requests) ? data.join_requests : [];
         window.classroomState = state;
+        renderJoinRequests();
         renderStudentView();
         var studentRowsEl = byId("teacher-student-rows");
         if (studentRowsEl && state.students.length) {
@@ -210,7 +167,7 @@
           .then(function (data) {
             joinForm.reset();
             joinForm.hidden = true;
-            showNotice(studentNotice, data.message ? data.message : "Joined class!", false);
+            showNotice(studentNotice, data.message ? data.message : "Request sent.", false);
             return loadClassroom();
           })
           .catch(function (err) {

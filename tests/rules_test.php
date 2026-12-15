@@ -108,5 +108,20 @@ throws('correction not a number', fn () => clean_correction('graded', 'ninety', 
 throws('correction same score', fn () => clean_correction('graded', 88, 100, 88, 'Appeal approved, memo'));
 throws('correction without a reason', fn () => clean_correction('graded', 92, 100, 88, 'typo'));
 
+// ---- changing work and deadlines after the fact ----
+check('update before the deadline', can_update_submission('submitted', false, 'on_time'), true);
+check('on-time work locked after the deadline', can_update_submission('submitted', false, 'late'), false);
+check('late work can still be updated', can_update_submission('submitted', true, 'late'), true);
+check('nothing changes once closed', can_update_submission('submitted', true, 'closed'), false);
+check('missing work can be turned in late', can_update_submission('missing', false, 'late'), true);
+check('graded work is final', can_update_submission('graded', false, 'on_time'), false);
+check('excused work takes nothing', can_update_submission('excused', false, 'on_time'), false);
+check('deadline moved later', deadline_change_allowed('2026-12-10 17:00:00', '2026-12-12 17:00:00', '2026-12-11 09:00:00'), true);
+check('deadline removed', deadline_change_allowed('2026-12-10 17:00:00', null, '2026-12-11 09:00:00'), true);
+check('earlier, nothing turned in', deadline_change_allowed('2026-12-10 17:00:00', '2026-12-08 17:00:00', null), true);
+check('earlier, all work still on time', deadline_change_allowed('2026-12-10 17:00:00', '2026-12-08 17:00:00', '2026-12-07 10:00:00'), true);
+check('earlier would make work late', deadline_change_allowed('2026-12-10 17:00:00', '2026-12-08 17:00:00', '2026-12-09 10:00:00'), false);
+check('adding a deadline before work came in', deadline_change_allowed(null, '2026-12-08 17:00:00', '2026-12-09 10:00:00'), false);
+
 echo ($failed ? "FAILED" : "OK") . ": $passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

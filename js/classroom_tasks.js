@@ -1456,240 +1456,403 @@
     }
   }
 
+  // ---- student Classroom page: class switcher, class header, work grouped by what's left, posts and grade ----
+
+  var SC_TONES = 4;            // class colours cycle through this many (same order as the Today tiles: by title)
+  var SC_SOON_HOURS = 48;      // due within this: amber, and its Turn in button is the primary one
+  var SC_POSTS_SHOWN = 3;      // posts in the side column before "Show all"
+  taskState.studentItemOpen = {};
+  taskState.studentPostsAll = false;
+  taskState.studentStanding = null;   // api/gradebook.php?view=student, per class id
+
+  var SC_ICONS = {
+    todo: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    missing: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',
+    closed: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    turned: '<path d="M5 12l5 5 9-10"/>',
+    graded: '<path d="M4 20h16"/><path d="M6 16l4-11 4 11M7.5 12h5"/><path d="M17 8v6M14 11h6"/>',
+    excused: '<path d="M5 12h14"/>'
+  };
+
+  function scIcon(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">' + SC_ICONS[name] + "</svg>";
+  }
+
+  function scDate(value) {
+    return value ? new Date(String(value).replace(" ", "T")) : null;
+  }
+
+  function scHoursLeft(value) {
+    var d = scDate(value);
+    return d && !isNaN(d) ? (d - new Date()) / 3600000 : Infinity;
+  }
+
+  // "Today, 6:14 PM", "Tomorrow, 6:14 PM", "Wed, Dec 16, 12:31 PM" (time only when asked, or near today)
+  function scDayText(value, withTime) {
+    var d = scDate(value);
+    if (!d || isNaN(d)) return "No deadline";
+    var now = new Date();
+    var days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) -
+      new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+    var day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday"
+      : d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    var clock = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return withTime || Math.abs(days) <= 1 ? day + ", " + clock : day;
+  }
+
+  function scLower(text) {
+    return /^(Today|Tomorrow|Yesterday)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+  }
+
+  function scLateRule(t) {
+    if (t.late_policy === "reject") return "Late work isn't accepted";
+    if (t.late_policy === "penalty" && Number(t.late_penalty_pct) > 0) return "Late work loses " + scoreText(t.late_penalty_pct) + "% a day";
+    return "Late work is accepted";
+  }
+
+  // where each piece of work belongs on the page. excused needs nothing from the student and doesn't count
+  function scKind(t) {
+    var s = t.submission_status;
+    if (s === "graded") return "graded";
+    if (s === "submitted") return "turned";
+    if (s === "excused") return "excused";
+    if (s === "missing") return t.can_submit === false ? "closed" : "missing";
+    return "todo";
+  }
+
+  // the classes in title order, so each keeps the same colour as on the Today page
+  function scClasses() {
+    var list = (window.classroomState && window.classroomState.classrooms && window.classroomState.classrooms.length)
+      ? window.classroomState.classrooms : getAvailableClasses();
+    return list.slice().sort(function (a, b) { return String(a.title).localeCompare(String(b.title)); });
+  }
+
+  function scTone(classId) {
+    var list = scClasses();
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(classId)) return i % SC_TONES;
+    return 0;
+  }
+
+  function scLeft(tasks) {
+    return tasks.filter(function (t) { var k = scKind(t); return k === "todo" || k === "missing"; }).length;
+  }
+
+  function scPostDate(value) {
+    var d = scDate(value);
+    return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  }
+
+  function renderStudentSwitcher() {
+    var el = byId("student-class-cards");
+    if (!el) return;
+    var classes = scClasses();
+    if (!classes.length) {
+      el.innerHTML = "";
+      return;
+    }
+    var sel = String(taskState.selectedClassId || "");
+    var allLeft = scLeft(taskState.tasks);
+    var tab = function (id, sq, sqClass, name, sub, left) {
+      return (
+        '<button type="button" role="tab" class="sc-tab" data-sc-class="' + escapeHtml(id) + '" aria-selected="' + (sel === String(id)) + '">' +
+        '<span class="sc-sq ' + sqClass + '" aria-hidden="true">' + escapeHtml(sq) + "</span>" +
+        '<span class="sc-tab-text"><span class="sc-tab-name">' + escapeHtml(name) + "</span><small>" + escapeHtml(sub) + "</small></span>" +
+        (left ? '<span class="sc-badge" title="' + left + ' to do">' + left + "</span>" : "") +
+        "</button>"
+      );
+    };
+    el.innerHTML =
+      tab("", "All", "sc-sq--all", "All classes", allLeft ? allLeft + " to do" : "All caught up", 0) +
+      classes.map(function (c) {
+        var mine = taskState.tasks.filter(function (t) { return String(t.classroom_id) === String(c.id); });
+        var code = String(c.subject || c.title || "").trim().split(/\s+/)[0].slice(0, 3);
+        return tab(c.id, code, "sc-sq--" + scTone(c.id), c.title,
+          [c.subject, c.teacher_name].filter(Boolean).join(". "), scLeft(mine));
+      }).join("");
+  }
+
+  function renderStudentBanner() {
+    var el = byId("student-class-banner");
+    if (!el) return;
+    var cls = taskState.selectedClassId ? findClassById(taskState.selectedClassId) : null;
+    var full = cls && window.classroomState
+      ? (window.classroomState.classrooms || []).filter(function (c) { return String(c.id) === String(cls.id); })[0] || cls
+      : cls;
+    if (!full) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    el.hidden = false;
+    el.className = "sc-banner sc-tone--" + scTone(full.id);
+    el.innerHTML =
+      "<div>" +
+      (full.subject ? '<span class="sc-pill">' + escapeHtml(full.subject) + "</span>" : "") +
+      "<h3>" + escapeHtml(full.title) + "</h3>" +
+      "<p>" + [full.section, full.teacher_name].filter(Boolean).map(escapeHtml).join(". ") + "</p>" +
+      "</div>" +
+      '<div class="sc-code"><small>Class code</small><strong>' + escapeHtml(full.class_code) + "</strong></div>";
+  }
+
+  function renderStudentSide() {
+    var el = byId("student-class-detail");
+    if (!el) return;
+    var cls = taskState.selectedClassId ? findClassById(taskState.selectedClassId) : null;
+    if (!scClasses().length) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    var posts = ((window.classroomState && window.classroomState.posts) || []).filter(function (p) {
+      return !cls || String(p.classroom_id) === String(cls.id);
+    });
+    var shownPosts = taskState.studentPostsAll ? posts : posts.slice(0, SC_POSTS_SHOWN);
+    var postsHtml = posts.length
+      ? '<div class="sc-card">' + shownPosts.map(function (p) {
+          var pc = findClassById(p.classroom_id);
+          var meta = [cls ? "" : (pc ? pc.title : ""), p.author_name, scPostDate(p.created_at)].filter(Boolean).map(escapeHtml).join(". ");
+          return '<article class="sc-post"><h4>' + escapeHtml(p.title) + '</h4><p class="sc-meta">' + meta + "</p>" +
+            '<p class="sc-post-body">' + escapeHtml(p.content) + "</p></article>";
+        }).join("") +
+        (posts.length > SC_POSTS_SHOWN && !taskState.studentPostsAll
+          ? '<button type="button" class="sc-link" data-sc-posts-all>Show all ' + posts.length + " posts</button>" : "") +
+        "</div>"
+      : '<p class="sc-empty">' + (cls ? "Nothing posted in this class yet." : "Nothing posted yet.") +
+        " Announcements from your teachers show up here.</p>";
+
+    // the standing comes from the same rules as the Today page (api/gradebook.php)
+    var gradeHtml = "";
+    if (cls && taskState.studentStanding) {
+      var st = taskState.studentStanding[String(cls.id)];
+      if (st) {
+        var avg = st.standing.average;
+        var risk = st.at_risk.length > 0;
+        gradeHtml =
+          '<section class="sc-side-block"><h3 class="sc-side-title">Your grade</h3><div class="sc-card' + (risk ? " is-risk" : "") + '">' +
+          '<div class="sc-grade-row"><span>' + (avg == null ? "No grades yet" : "Average") + "</span>" +
+          "<strong>" + (avg == null ? "" : escapeHtml(avg) + "%" + (risk ? ", at risk" : "")) + "</strong></div>" +
+          '<div class="sc-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, avg || 0)) + '%"></i></div>' +
+          '<p class="sc-note">' + escapeHtml(risk ? st.at_risk.join(". ") + "." : avg == null
+            ? "Your average shows here once your teacher returns grades."
+            : "Counts graded work, and missing work as 0.") + "</p></div></section>";
+      }
+    }
+    el.innerHTML =
+      '<section class="sc-side-block"><h3 class="sc-side-title">' + (cls ? "Posts" : "Latest posts") + "</h3>" + postsHtml + "</section>" +
+      gradeHtml;
+  }
+
+  function loadStudentStanding() {
+    if (taskState.studentStandingLoading) return;
+    taskState.studentStandingLoading = true;
+    fetch("api/gradebook.php?view=student", { credentials: "same-origin" })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) return;
+        var map = {};
+        (data.classes || []).forEach(function (c) { map[String(c.id)] = c; });
+        taskState.studentStanding = map;
+        renderStudentSide();
+      })
+      .catch(function () {})
+      .then(function () { taskState.studentStandingLoading = false; });
+  }
+
+  // one set of click/key handlers for the whole student Classroom page
+  function bindStudentClassroom(studentSection) {
+    if (studentSection.dataset.scBound) return;
+    var shown = taskState.studentShown;
+    studentSection.dataset.scBound = "1";
+    studentSection.addEventListener("click", function (e) {
+      var tab = e.target.closest("[data-sc-class]");
+      if (tab) {
+        taskState.selectedClassId = tab.getAttribute("data-sc-class");
+        taskState.studentPostsAll = false;
+        renderStudentTaskSection();
+        var again = studentSection.querySelector('[data-sc-class="' + taskState.selectedClassId + '"]');
+        if (again) again.focus();
+        return;
+      }
+      var toggle = e.target.closest("[data-sc-toggle]");
+      if (toggle) {
+        var tid = toggle.getAttribute("data-sc-toggle");
+        var panel = byId("sc-detail-" + tid);
+        var nowOpen = toggle.getAttribute("aria-expanded") !== "true";
+        taskState.studentItemOpen[tid] = nowOpen;
+        toggle.setAttribute("aria-expanded", String(nowOpen));
+        if (panel) panel.hidden = !nowOpen;
+        return;
+      }
+      if (e.target.closest("[data-sc-posts-all]")) {
+        taskState.studentPostsAll = true;
+        renderStudentSide();
+        return;
+      }
+      if (e.target.closest("[data-ctask-more]")) {
+        shown.graded = (shown.graded || TASKS_PER_STEP.graded) + TASKS_PER_STEP.graded;
+        renderStudentTaskSection();
+        return;
+      }
+      var filesMore = e.target.closest("[data-ctask-files-more]");
+      if (filesMore) {
+        var hiddenTiles = filesMore.parentNode.querySelectorAll(".ctask-file-tile[hidden]");
+        for (var h = 0; h < hiddenTiles.length; h++) hiddenTiles[h].hidden = false;
+        if (hiddenTiles[0]) hiddenTiles[0].focus();
+        filesMore.remove();
+      }
+    });
+    // arrow keys move between class tabs
+    studentSection.addEventListener("keydown", function (e) {
+      var tab = e.target.closest("[data-sc-class]");
+      if (!tab || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+      var tabs = Array.prototype.slice.call(studentSection.querySelectorAll("[data-sc-class]"));
+      var next = tabs[(tabs.indexOf(tab) + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+      if (next) { e.preventDefault(); next.focus(); }
+    });
+}
+
+  // classroom.js calls this once the classes and posts are in
+  window.renderStudentClassroom = function () {
+    renderStudentTaskSection();
+  };
+
   function renderStudentTaskSection() {
     var studentSection = byId("student-classroom");
     if (!studentSection) return;
-
-    bindClassCards();
-
     var box = byId("student-ctask-workspace");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "student-ctask-workspace";
-      box.style.marginTop = "1.25rem";
-      studentSection.appendChild(box);
-    }
-
-    renderWorkspaceBanner(box, false);
-
-    var notice = byId("student-classroom-notice");
-    var visibleTasks = getFilteredTasks();
-    var selectedCls = taskState.selectedClassId ? findClassById(taskState.selectedClassId) : null;
-    var headingSuffix = "";
-
     var listHolder = byId("student-ctask-list-holder");
-    if (!listHolder) {
-      listHolder = document.createElement("div");
-      listHolder.id = "student-ctask-list-holder";
-      box.appendChild(listHolder);
-    }
+    if (!box || !listHolder) return;
+    var isStudent = document.documentElement.dataset.role === "student";
+    if (!isStudent) return;
 
-    var heading = '<h3 class="ctask-section-title">Classroom tasks' + headingSuffix + "</h3>";
+    bindStudentClassroom(studentSection);
+    renderStudentSwitcher();
+    renderStudentBanner();
+    renderStudentSide();
+    if (!taskState.studentStanding) loadStudentStanding();
+
+    var selectedCls = taskState.selectedClassId ? findClassById(taskState.selectedClassId) : null;
+    var visibleTasks = getFilteredTasks();
+
+    if (!scClasses().length) {
+      listHolder.innerHTML = "";
+      return;
+    }
     if (!visibleTasks.length) {
-      listHolder.innerHTML = heading + '<p class="section-note">No tasks assigned here yet. New ones show up here and in your notifications.</p>';
+      listHolder.innerHTML = '<p class="sc-empty">No work assigned ' + (selectedCls ? "in this class " : "") +
+        "yet. New work shows up here and in your notifications.</p>";
       return;
     }
 
-    // the parts of one task: the head (title, meta, status) and the body (description, work, feedback, button)
-    function taskParts(t, hideClass) {
-      var isGraded = t.submission_status === "graded";
-      var isDone = t.submission_status === "submitted" || isGraded;
-      // the label comes from the server rules (Assigned, Missing, Turned in late, Excused, ...)
-      var statusPill = '<span class="ctask-pill ' + (t.submission_status === "missing" ? "ctask-pill--red" : "ctask-pill--amber") + '">' +
-        escapeHtml(t.status_label || "Assigned") + "</span>";
-      if (isGraded) {
-        statusPill =
-          '<span class="ctask-pill ctask-pill--green">Graded · ' +
-          escapeHtml(scoreText(t.score)) + " / " + escapeHtml(scoreText(t.max_score)) +
-          "</span>";
-      } else if (t.submission_status === "submitted") {
-        statusPill = '<span class="ctask-pill">' + escapeHtml(t.status_label || "Turned in") + "</span>";
-      }
+    function itemHtml(t) {
+      var kind = scKind(t);
+      var id = String(t.id);
+      var open = !!taskState.studentItemOpen[id];
+      var meta = [selectedCls ? "" : escapeHtml(t.classroom_title), escapeHtml(scoreText(t.max_score)) + " pts"];
+      var when = "", whenClass = "", small = "", act = "";
+      var submitBtn = function (label, primary) {
+        return '<button type="button" class="sc-act' + (primary ? " sc-act--primary" : "") + '" data-submit-ctask="' +
+          escapeHtml(t.id) + '">' + label + "</button>";
+      };
 
-      var meta = [
-        selectedCls || hideClass ? "" : '<span title="Class code ' + escapeHtml(t.class_code) + '">' + escapeHtml(t.classroom_title) + "</span>",
-        dueTextHtml(t.due_at ? t.due_at.slice(0, 10) : t.due_date, isDone),
-        escapeHtml(scoreText(t.max_score)) + " pts"
-      ].filter(Boolean).join(" · ");
+      if (kind === "todo") {
+        when = scDayText(t.due_at, true);
+        small = scLateRule(t);
+        if (scHoursLeft(t.due_at) < SC_SOON_HOURS) whenClass = " is-soon";
+        act = t.can_submit === false ? "" : submitBtn("Turn in", scHoursLeft(t.due_at) < SC_SOON_HOURS);
+      } else if (kind === "missing") {
+        when = "Was due " + scLower(scDayText(t.due_at));
+        whenClass = " is-missing";
+        small = t.late_policy === "penalty" && Number(t.late_penalty_pct) > 0
+          ? "Loses " + scoreText(t.late_penalty_pct) + "% a day late" : "Late work is accepted";
+        act = submitBtn("Turn in late", true);
+      } else if (kind === "closed") {
+        when = "Was due " + scLower(scDayText(t.due_at));
+        small = "Closed. Late work isn't accepted";
+      } else if (kind === "turned") {
+        when = scDayText(t.submitted_at, true);
+        small = (Number(t.is_late) ? "Turned in late. " : "") + "Waiting for a grade";
+        if (t.files && t.files.length) meta.push(t.files.length === 1 ? escapeHtml(t.files[0].file_name) : t.files.length + " files");
+        act = t.can_submit ? submitBtn("Update", false) : "";
+      } else if (kind === "graded") {
+        when = "Graded " + scLower(scDayText(t.graded_at));
+        small = Number(t.penalty_pct) > 0 ? "After " + scoreText(t.penalty_pct) + "% late penalty" : (t.feedback ? "Feedback from your teacher" : "");
+        act = '<span class="sc-score">' + escapeHtml(scoreText(t.score)) + "<small>/" + escapeHtml(scoreText(t.max_score)) + "</small></span>";
+      } else {
+        when = "Excused";
+        meta.push(t.due_at ? "Was due " + escapeHtml(scLower(scDayText(t.due_at))) : "");
+      }
 
       var hasWork = t.submission_text || (t.files && t.files.length);
-      var workHtml = hasWork
-        ? '<div class="ctask-block"><p class="ctask-block-label">Your work' +
-          (t.files && t.files.length ? "<span>" + t.files.length + (t.files.length === 1 ? " file" : " files") + "</span>" : "") +
-          "</p>" +
-          (t.submission_text ? "<p>" + escapeHtml(t.submission_text) + "</p>" : "") +
-          fileLinksHtml(t.files, FILES_SHOWN) +
-          "</div>"
-        : "";
+      var detail =
+        (t.description ? '<p class="ctask-desc">' + escapeHtml(t.description) + "</p>" : "") +
+        attachmentsHtml(t, "From your teacher", FILES_SHOWN) +
+        (hasWork
+          ? '<div class="ctask-block"><p class="ctask-block-label">Your work' +
+            (t.files && t.files.length ? "<span>" + t.files.length + (t.files.length === 1 ? " file" : " files") + "</span>" : "") + "</p>" +
+            (t.submission_text ? "<p>" + escapeHtml(t.submission_text) + "</p>" : "") + fileLinksHtml(t.files, FILES_SHOWN) + "</div>"
+          : "") +
+        (kind === "graded" && t.feedback
+          ? '<div class="ctask-block ctask-block--feedback"><p class="ctask-block-label">Teacher feedback</p><p>' + escapeHtml(t.feedback) + "</p></div>"
+          : "") +
+        (kind === "excused" ? '<p class="sc-note">Your teacher excused this. It doesn\'t count toward your grade.</p>' : "");
+      if (!detail) detail = '<p class="sc-note">No instructions were added.</p>';
 
-      var feedbackHtml =
-        isGraded && t.feedback
-          ? '<div class="ctask-block ctask-block--feedback"><p class="ctask-block-label">Teacher feedback</p><p>' +
-            escapeHtml(t.feedback) +
-            "</p></div>"
-          : "";
-
-      // graded or excused work can't be changed, and a closed task takes no more work: no button.
-      // a late turn-in is allowed when the task's late policy accepts it, and says so
-      var lateNote = t.can_submit && t.would_be_late && !isDone
-        ? '<p class="ctask-late-note">The deadline passed. You can still turn this in, but it will be marked late' +
-          (t.late_policy === "penalty" ? " and lose " + escapeHtml(t.late_penalty_pct) + "% per day late" : "") + ".</p>"
-        : "";
-      var actionHtml = isGraded || t.can_submit === false
-        ? (t.can_submit === false && !isGraded && t.submission_status !== "excused"
-            ? '<p class="section-note">This task is closed. Late work is not accepted.</p>' : "")
-        : lateNote +
-          '<div class="ctask-card-actions"><button type="button" class="classroom-button classroom-primary" data-submit-ctask="' +
-          escapeHtml(t.id) + '">' +
-          (t.submission_id ? "Update submission" : "Submit work") +
-          "</button></div>";
-
-      return {
-        head: "<div><h4>" + escapeHtml(t.title) + '</h4><p class="ctask-meta">' + meta + "</p></div>" + statusPill,
-        body:
-          (t.description ? '<p class="ctask-desc">' + escapeHtml(t.description) + "</p>" : "") +
-          attachmentsHtml(t, "From your teacher", FILES_SHOWN) +
-          workHtml + feedbackHtml + actionHtml
-      };
-    }
-
-    // to do: a full card each, since that's where the button is
-    function cardHtml(t) {
-      var parts = taskParts(t);
-      return '<article class="content-card ctask-card"><div class="ctask-card-head">' + parts.head + "</div>" + parts.body + "</article>";
-    }
-
-    // turned in / graded: one line each, opens to the full card
-    function rowHtml(t, hideClass) {
-      var parts = taskParts(t, hideClass);
       return (
-        '<details class="ctask-row"><summary class="ctask-card-head">' + parts.head +
-        '<svg class="icon ctask-row-chevron" aria-hidden="true"><use href="#i-chevron-down" /></svg></summary>' +
-        '<div class="ctask-row-body">' + parts.body + "</div></details>"
+        '<article class="sc-item sc-item--' + kind + '">' +
+        '<div class="sc-row">' +
+        '<span class="sc-ic sc-ic--' + kind + '">' + scIcon(kind) + "</span>" +
+        '<div class="sc-main"><button type="button" class="sc-title" data-sc-toggle="' + escapeHtml(id) + '" aria-expanded="' + open +
+        '" aria-controls="sc-detail-' + escapeHtml(id) + '">' + escapeHtml(t.title) + "</button>" +
+        '<p class="sc-meta">' + meta.filter(Boolean).join(". ") + "</p></div>" +
+        '<div class="sc-when' + whenClass + '">' + escapeHtml(when) + (small ? "<small>" + escapeHtml(small) + "</small>" : "") + "</div>" +
+        '<div class="sc-actions">' + act + "</div>" +
+        "</div>" +
+        '<div class="sc-detail" id="sc-detail-' + escapeHtml(id) + '"' + (open ? "" : " hidden") + ">" + detail + "</div>" +
+        "</article>"
       );
     }
 
-    // key = "todo", "turned", "graded" or "graded:<class id>"
-    function moreButton(key, left) {
-      if (left <= 0) return "";
-      var step = TASKS_PER_STEP[key.split(":")[0]];
-      return (
-        '<button type="button" class="classroom-button ctask-more" data-ctask-more="' + key + '">' +
-        (left <= step ? "Show " + left + " more" : "Show " + step + " more <span>(" + left + " left)</span>") +
-        "</button>"
-      );
-    }
-
-    // what's still to do first; the most urgent on top. no due date goes last
-    var byDue = function (dir) {
-      return function (x, y) {
-        if (!x.due_date !== !y.due_date) return x.due_date ? -1 : 1;
-        return (x.due_date < y.due_date ? -1 : x.due_date > y.due_date ? 1 : 0) * dir || Number(y.id) - Number(x.id);
-      };
-    };
-    var groups = {
-      todo: visibleTasks.filter(function (t) { return t.submission_status !== "submitted" && t.submission_status !== "graded"; }).sort(byDue(1)),
-      turned: visibleTasks.filter(function (t) { return t.submission_status === "submitted"; }).sort(byDue(1)),
-      graded: visibleTasks.filter(function (t) { return t.submission_status === "graded"; }).sort(byDue(-1))
-    };
+    var byDue = function (a, b) { return String(a.due_at || "9999").localeCompare(String(b.due_at || "9999")); };
+    var newest = function (field) { return function (a, b) { return String(b[field] || "").localeCompare(String(a[field] || "")); }; };
+    var groups = [
+      ["missing", "Missing", function (t) { var k = scKind(t); return k === "missing" || k === "closed"; }, byDue, ""],
+      ["todo", "To do", function (t) { return scKind(t) === "todo"; }, byDue, ""],
+      ["turned", "Turned in", function (t) { return scKind(t) === "turned"; }, newest("submitted_at"), ""],
+      ["graded", "Graded", function (t) { return scKind(t) === "graded"; }, newest("graded_at"), ""],
+      ["excused", "Excused", function (t) { return scKind(t) === "excused"; }, byDue,
+        (selectedCls ? "Your teacher excused these." : "Your teachers excused these.") + " They don't count toward your grade."]
+    ];
     var shown = taskState.studentShown;
-    shown.graded = shown.graded || TASKS_PER_STEP.graded;
 
-    var html =
-      '<section class="ctask-group" aria-labelledby="ctask-group-todo"><h4 class="ctask-group-title" id="ctask-group-todo">To do <span class="ctask-count">' +
-      groups.todo.length + "</span></h4>" +
-      (groups.todo.length
-        ? groups.todo.slice(0, shown.todo).map(cardHtml).join("") + moreButton("todo", groups.todo.length - shown.todo)
-        : '<p class="section-note">You\'re all caught up. New tasks show up here and in your notifications.</p>') +
-      "</section>";
-
-    function shownFor(key) {
-      if (shown[key] == null) shown[key] = TASKS_PER_STEP[key.split(":")[0]];
-      return shown[key];
-    }
-
-    // graded, across several classes: a plain heading per class (no extra layer to open),
-    // newest first inside each, and "Show more" per class so one busy class doesn't bury the rest
-    function gradedHtml(list) {
-      var classIds = [];
-      list.forEach(function (t) {
-        if (classIds.indexOf(String(t.classroom_id)) === -1) classIds.push(String(t.classroom_id));
-      });
-      if (selectedCls || classIds.length < 2) {
-        return '<div class="ctask-rows">' + list.slice(0, shownFor("graded")).map(function (t) { return rowHtml(t); }).join("") + "</div>" +
-          moreButton("graded", list.length - shownFor("graded"));
+    var html = groups.map(function (g) {
+      var list = visibleTasks.filter(g[2]).sort(g[3]);
+      if (!list.length) {
+        return g[0] === "todo"
+          ? '<section class="sc-group"><div class="sc-group-head"><h3>To do</h3><span class="sc-count">0</span></div>' +
+            '<p class="sc-empty">You\'re all caught up' + (selectedCls ? " in this class" : "") + ".</p></section>"
+          : "";
       }
-      return classIds
-        .map(function (cid) {
-          var mine = list.filter(function (t) { return String(t.classroom_id) === cid; });
-          var key = "graded:" + cid;
-          return (
-            '<div class="ctask-class-block" data-ctask-block="' + key + '">' +
-            '<h5 class="ctask-class-title" title="Class code ' + escapeHtml(mine[0].class_code) + '">' + escapeHtml(mine[0].classroom_title) + "</h5>" +
-            '<div class="ctask-rows">' + mine.slice(0, shownFor(key)).map(function (t) { return rowHtml(t, true); }).join("") + "</div>" +
-            moreButton(key, mine.length - shownFor(key)) +
-            "</div>"
-          );
-        })
-        .join("");
-    }
+      var limit = g[0] === "graded" ? (shown.graded || TASKS_PER_STEP.graded) : list.length;
+      var head = "<h3>" + g[1] + '</h3><span class="sc-count">' + list.length + "</span>";
+      var body = (g[4] ? '<p class="sc-group-note">' + g[4] + "</p>" : "") +
+        '<div class="sc-list">' + list.slice(0, limit).map(itemHtml).join("") + "</div>" +
+        (list.length > limit ? '<button type="button" class="sc-link" data-ctask-more="graded">Show ' +
+          Math.min(TASKS_PER_STEP.graded, list.length - limit) + " more</button>" : "");
+      if (g[0] === "excused") {
+        return '<details class="sc-group"' + (taskState.studentOpen.excused ? " open" : "") + ' data-sc-group="excused">' +
+          '<summary class="sc-group-head">' + head +
+          '<svg class="sc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>' +
+          body + "</details>";
+      }
+      return '<section class="sc-group sc-group--' + g[0] + '"><div class="sc-group-head">' + head + "</div>" + body + "</section>";
+    }).join("");
 
-    [["turned", "Turned in"], ["graded", "Graded"]].forEach(function (g) {
-      var list = groups[g[0]];
-      if (!list.length) return;
-      html +=
-        '<details class="ctask-group" data-ctask-group="' + g[0] + '"' + (taskState.studentOpen[g[0]] ? " open" : "") + ">" +
-        '<summary class="ctask-group-title">' + g[1] + ' <span class="ctask-count">' + list.length + "</span>" +
-        '<svg class="icon ctask-row-chevron" aria-hidden="true"><use href="#i-chevron-down" /></svg></summary>' +
-        (g[0] === "graded"
-          ? gradedHtml(list)
-          : '<div class="ctask-rows">' + list.slice(0, shownFor("turned")).map(function (t) { return rowHtml(t); }).join("") + "</div>" +
-            moreButton("turned", list.length - shownFor("turned"))) +
-        "</details>";
-    });
+    listHolder.innerHTML = html;
 
-    listHolder.innerHTML = heading + html;
-
-    // remember which groups are open across re-renders (class filter, after submitting)
-    var groupEls = listHolder.querySelectorAll("[data-ctask-group]");
-    for (var gi = 0; gi < groupEls.length; gi++) {
-      groupEls[gi].addEventListener("toggle", function () {
-        taskState.studentOpen[this.getAttribute("data-ctask-group")] = this.open;
-      });
-    }
-    if (!listHolder.dataset.moreBound) {
-      listHolder.dataset.moreBound = "1";
-      listHolder.addEventListener("click", function (e) {
-        var more = e.target.closest("[data-ctask-more]");
-        if (more) {
-          var g = more.getAttribute("data-ctask-more");
-          var before = taskState.studentShown[g];
-          taskState.studentShown[g] += TASKS_PER_STEP[g.split(":")[0]];
-          renderStudentTaskSection();
-          // keep keyboard focus in the list: on the first newly shown item
-          var items = listHolder.querySelectorAll(
-            g === "todo"
-              ? "section.ctask-group .ctask-card"
-              : g.indexOf(":") > -1
-                ? '[data-ctask-block="' + g + '"] .ctask-row > summary'
-                : '[data-ctask-group="' + g + '"] .ctask-row > summary'
-          );
-          var first = items[before];
-          if (first) {
-            if (!first.matches("summary")) first.tabIndex = -1;
-            first.focus();
-          }
-          return;
-        }
-        var filesMore = e.target.closest("[data-ctask-files-more]");
-        if (filesMore) {
-          var wrap = filesMore.parentNode;
-          var hiddenTiles = wrap.querySelectorAll(".ctask-file-tile[hidden]");
-          for (var h = 0; h < hiddenTiles.length; h++) hiddenTiles[h].hidden = false;
-          if (hiddenTiles[0]) hiddenTiles[0].focus();
-          filesMore.remove();
-        }
-      });
+    var excusedEl = listHolder.querySelector('[data-sc-group="excused"]');
+    if (excusedEl) {
+      excusedEl.addEventListener("toggle", function () { taskState.studentOpen.excused = excusedEl.open; });
     }
 
     var subBtns = listHolder.querySelectorAll("[data-submit-ctask]");

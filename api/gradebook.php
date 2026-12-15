@@ -124,8 +124,7 @@ function student_view($conn, int $userId): array
         foreach ($rows as $r) {
             $item = work_item($r);
             $timing = submission_timing($r['due_at'], $now, $r['late_policy']);
-            $item['can_submit'] = in_array($r['status'], ['assigned', 'missing', 'submitted'], true)
-                && $timing['state'] !== 'closed';
+            $item['can_submit'] = can_update_submission($r['status'], (bool) $r['is_late'], $timing['state']);
             if ($r['status'] === 'assigned') {
                 $dueSoon[] = $item;
             } elseif ($r['status'] === 'missing') {
@@ -183,6 +182,7 @@ function teacher_view($conn, array $user): array
          INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
          INNER JOIN classrooms c ON c.id = ct.classroom_id
          INNER JOIN users u ON u.id = cs.student_id
+         INNER JOIN classroom_members cm ON cm.classroom_id = c.id AND cm.student_id = cs.student_id
          WHERE c.id IN ($in) AND cs.status = 'submitted'
          ORDER BY cs.submitted_at"));
 

@@ -7199,8 +7199,10 @@ body:has(#assistant) #app {
 }
 #student-home.sh-layout { grid-template-columns: minmax(0, 1fr) clamp(300px, 26%, 380px); }
 
-/* narrower screens: next up first, then classes and homework, standing last */
-@media (max-width: 960px) {
+/* the two columns need ~1000px of page; below that: next up first, then classes and homework, standing last.
+   measured on the page itself, not the window, because the sidebar takes part of the window */
+#dashboard, #student-classroom { container-type: inline-size; }
+@container (max-width: 1000px) {
   #student-home.sh-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
   #student-home .sh-side { display: contents; }
   #student-home .sh-next { order: -1; margin-bottom: 0; }
@@ -7223,4 +7225,287 @@ body:has(#assistant) #app {
   #student-home .sh-hw-title { grid-column: 1; grid-row: 1 / span 2; }
   #student-home .sh-hw-status { grid-column: 2; grid-row: 1; text-align: right; }
   #student-home .sh-hw td.sh-hw-due { grid-column: 2; grid-row: 2; }
+}
+
+/* ---------------------------------------------------------------------------
+   student Classroom (#student-classroom, classroom_tasks.js): one tab per class,
+   the chosen class's header, work grouped by what's left, posts and grade on the side
+   --------------------------------------------------------------------------- */
+:root[data-role="student"] #app[data-section="student-classroom"] {
+  max-width: calc(var(--today-max) + 2 * var(--space-6));
+}
+#student-classroom .sc-switch {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: 2px 2px var(--space-1);
+  margin: var(--space-4) 0 var(--space-5);
+  scrollbar-width: thin;
+}
+#student-classroom .sc-tab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 14px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#student-classroom .sc-tab:hover { border-color: var(--border-strong); }
+#student-classroom .sc-tab[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+#student-classroom .sc-sq {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+#student-classroom .sc-sq--all { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
+#student-classroom .sc-sq--0, #student-classroom .sc-tone--0 { background: var(--info-soft); --tone: var(--info); }
+#student-classroom .sc-sq--1, #student-classroom .sc-tone--1 { background: var(--purple-soft); --tone: var(--purple); }
+#student-classroom .sc-sq--2, #student-classroom .sc-tone--2 { background: var(--warning-soft); --tone: var(--warning); }
+#student-classroom .sc-sq--3, #student-classroom .sc-tone--3 { background: var(--brand-soft); --tone: var(--brand); }
+#student-classroom .sc-sq[class*="sc-sq--"]:not(.sc-sq--all) { color: var(--tone); }
+#student-classroom .sc-tab-text { display: grid; line-height: 1.25; }
+#student-classroom .sc-tab-name { font-weight: 600; font-size: 0.9375rem; }
+#student-classroom .sc-tab small { color: var(--text-3); font-size: 0.75rem; }
+#student-classroom .sc-badge {
+  margin-left: 2px;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* the chosen class */
+#student-classroom .sc-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding: 22px 24px;
+  border-radius: 16px;
+  margin-bottom: var(--space-5);
+}
+#student-classroom .sc-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--tone);
+  color: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+#student-classroom .sc-banner h3 {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+#student-classroom .sc-banner p { margin: 4px 0 0; color: var(--text-2); font-size: 0.875rem; }
+#student-classroom .sc-code { flex: none; text-align: right; }
+#student-classroom .sc-code small { display: block; color: var(--text-3); font-size: 0.75rem; }
+#student-classroom .sc-code strong { font-family: var(--font-display); font-size: 1.125rem; letter-spacing: 0.02em; }
+
+#student-classroom .sc-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 26%, 380px);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+/* work, grouped by what the student has to do */
+#student-classroom .sc-group { margin-bottom: var(--space-6); }
+#student-classroom .sc-group-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+#student-classroom .sc-group-head h3 { margin: 0; font-family: var(--font-display); font-size: 1.125rem; }
+#student-classroom .sc-group--missing .sc-group-head h3 { color: var(--danger); }
+#student-classroom .sc-count {
+  min-width: 22px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+}
+#student-classroom details.sc-group > summary { min-height: 44px; list-style: none; cursor: pointer; border-radius: var(--r-md); }
+#student-classroom details.sc-group > summary::-webkit-details-marker { display: none; }
+#student-classroom .sc-chev { width: 18px; height: 18px; margin-left: auto; color: var(--text-3); transition: transform 0.15s; }
+#student-classroom details[open] > summary .sc-chev { transform: rotate(180deg); }
+#student-classroom .sc-group-note { margin: 0 0 var(--space-2); color: var(--text-3); font-size: 0.8125rem; }
+#student-classroom .sc-list { border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+#student-classroom .sc-item + .sc-item { border-top: 1px solid var(--border); }
+#student-classroom .sc-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto minmax(96px, auto);
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+}
+#student-classroom .sc-item:hover .sc-row { background: var(--surface-hover); }
+#student-classroom .sc-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+#student-classroom .sc-ic svg { width: 18px; height: 18px; }
+#student-classroom .sc-ic--missing { background: var(--danger-soft); color: var(--danger); }
+#student-classroom .sc-ic--turned { background: var(--brand-soft); color: var(--brand); }
+#student-classroom .sc-ic--closed, #student-classroom .sc-ic--excused { color: var(--text-3); }
+#student-classroom .sc-main { min-width: 0; }
+#student-classroom .sc-title {
+  display: block;
+  max-width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#student-classroom .sc-title:hover { text-decoration: underline; }
+#student-classroom .sc-meta { margin: 0; color: var(--text-3); font-size: 0.8125rem; }
+#student-classroom .sc-when { text-align: right; font-size: 0.875rem; color: var(--text-2); white-space: nowrap; }
+#student-classroom .sc-when small { display: block; color: var(--text-3); font-size: 0.75rem; font-weight: 400; }
+#student-classroom .sc-when.is-soon { color: var(--warning); font-weight: 600; }
+#student-classroom .sc-when.is-missing { color: var(--danger); font-weight: 600; }
+#student-classroom .sc-actions { display: flex; justify-content: flex-end; }
+#student-classroom .sc-act {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#student-classroom .sc-act:hover { border-color: var(--text-3); }
+#student-classroom .sc-act--primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+#student-classroom .sc-act--primary:hover { filter: brightness(1.05); border-color: var(--brand); }
+#student-classroom .sc-item--missing .sc-act--primary { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+#student-classroom .sc-score { font-family: var(--font-display); font-size: 1.125rem; font-weight: 600; }
+#student-classroom .sc-score small { color: var(--text-3); font-size: 0.8125rem; font-weight: 500; }
+#student-classroom .sc-item--excused .sc-row, #student-classroom .sc-item--closed .sc-row { opacity: 0.8; }
+#student-classroom .sc-detail { display: grid; gap: var(--space-3); padding: 0 16px 16px 66px; }
+#student-classroom .sc-detail[hidden] { display: none; }
+#student-classroom .sc-detail .ctask-desc { max-width: 70ch; }
+#student-classroom .sc-empty { margin: var(--space-2) 0 0; color: var(--text-3); }
+#student-classroom .sc-note { margin: 0; color: var(--text-3); font-size: 0.8125rem; }
+#student-classroom .sc-link {
+  min-height: 40px;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+#student-classroom .sc-link:hover { color: var(--text); text-decoration: underline; }
+
+/* the side column: posts and grade */
+#student-classroom .sc-side-block + .sc-side-block { margin-top: var(--space-6); }
+#student-classroom .sc-side-title { margin: 0 0 var(--space-2); font-family: var(--font-display); font-size: 1.125rem; }
+#student-classroom .sc-card { padding: var(--space-4); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+#student-classroom .sc-post + .sc-post { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+#student-classroom .sc-post h4 { margin: 0; font-size: 0.9375rem; }
+#student-classroom .sc-post .sc-meta { margin: 2px 0 6px; }
+#student-classroom .sc-post-body { margin: 0; color: var(--text-2); font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+#student-classroom .sc-grade-row { display: flex; justify-content: space-between; gap: var(--space-2); font-size: 0.875rem; margin-bottom: 6px; }
+#student-classroom .sc-bar { height: 10px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+#student-classroom .sc-bar i { display: block; height: 100%; border-radius: 5px; background: var(--brand); }
+#student-classroom .sc-card.is-risk .sc-bar i { background: var(--danger); }
+#student-classroom .sc-card.is-risk .sc-grade-row strong { color: var(--danger); }
+#student-classroom .sc-card .sc-note { margin-top: var(--space-3); }
+
+@container (max-width: 1000px) {
+  #student-classroom .sc-page { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  #student-classroom .sc-banner { flex-direction: column; align-items: flex-start; padding: 18px; }
+  #student-classroom .sc-code { text-align: left; }
+  #student-classroom .sc-row { grid-template-columns: 36px minmax(0, 1fr) auto; row-gap: 6px; align-items: start; }
+  #student-classroom .sc-main { grid-column: 2 / -1; }
+  #student-classroom .sc-when { grid-column: 2; text-align: left; white-space: normal; align-self: center; }
+  #student-classroom .sc-actions { grid-column: 3; align-self: center; }
+  #student-classroom .sc-actions:empty { display: none; }
+  #student-classroom .sc-detail { padding-left: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #student-classroom .sc-chev { transition: none; }
+}
+
+/* ---------- join requests and removing students ---------- */
+#student-classroom .sc-pending {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+#student-classroom .sc-pending-item {
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text-2);
+}
+
+#student-classroom .sc-pending-item strong {
+  color: var(--text);
+}
+
+#student-classroom .sc-pending-item.is-declined {
+  border-style: solid;
+}
+
+.tc-requests {
+  margin-bottom: var(--space-6);
+}
+
+.tc-requests h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tc-request-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+
+.tc-person-remove {
+  flex-shrink: 0;
 }

@@ -17,6 +17,7 @@
     classes: [],      // from classroom.php (respects the search box)
     posts: [],
     students: [],     // one row per (student, class)
+    requests: [],     // students waiting to join, approved or declined here
     tasks: [],        // from classroom_tasks.php
     submissions: [],
     query: "",
@@ -146,6 +147,7 @@
         state.classes = c.classrooms || [];
         state.posts = c.posts || [];
         state.students = c.students || [];
+        state.requests = c.join_requests || [];
         state.tasks = t.tasks || [];
         state.submissions = t.submissions || [];
         state.loaded = true;
@@ -482,6 +484,8 @@
               '  <span class="tc-avatar" aria-hidden="true">' + esc(initials(s.name)) + "</span>" +
               '  <span class="tc-person-name">' + esc(s.name) + "</span>" +
               '  <span class="section-note">' + mine.length + "/" + tasks.length + " turned in · " + graded + " graded</span>" +
+              '  <button type="button" class="btn tc-btn-sm tc-person-remove" data-tc-remove-student="' + esc(s.id) + '" data-tc-name="' +
+              esc(s.name) + '">Remove</button>' +
               "</li>"
             );
           })
@@ -493,9 +497,33 @@
           '<button type="button" class="btn" data-tc-copy="' + esc(c.class_code) + '">' + icon("copy") + "<span>Copy code</span></button>"
         );
 
+    // students who entered the code wait here until the teacher lets them in
+    var waiting = state.requests.filter(function (r) { return String(r.classroom_id) === String(c.id); });
+    var waitingHtml = waiting.length
+      ? '<section class="tc-requests" aria-labelledby="tc-requests-title">' +
+        '<h3 id="tc-requests-title">Waiting to join <span class="tc-tab-count">' + waiting.length + "</span></h3>" +
+        '<p class="section-note">They entered the class code. They only see the class once you approve them.</p>' +
+        '<ul class="tc-list tc-people">' +
+        waiting.map(function (r) {
+          return (
+            '<li class="tc-person">' +
+            '  <span class="tc-avatar" aria-hidden="true">' + esc(initials(r.student_name)) + "</span>" +
+            '  <span class="tc-person-name">' + esc(r.student_name) + "</span>" +
+            '  <span class="section-note">Asked ' + esc(niceDate(r.requested_at)) + "</span>" +
+            '  <span class="tc-request-actions">' +
+            '    <button type="button" class="btn tc-btn-sm" data-tc-decline="' + esc(r.id) + '">Decline</button>' +
+            '    <button type="button" class="btn btn-primary tc-btn-sm" data-tc-approve="' + esc(r.id) + '">Approve</button>' +
+            "  </span>" +
+            "</li>"
+          );
+        }).join("") +
+        "</ul></section>"
+      : "";
+
     $("tc-panel-people").innerHTML =
+      waitingHtml +
       '<div class="tc-panel-head"><div><h3>Students</h3>' +
-      '<p class="section-note">' + (people.length ? plural(people.length, "student") + " joined" : "Share the class code to invite students.") + "</p></div></div>" +
+      '<p class="section-note">' + (people.length ? plural(people.length, "student") + " in this class" : "Share the class code. Students ask to join with it, and you approve them here.") + "</p></div></div>" +
       body;
   }
 
@@ -1051,6 +1079,41 @@
               toast("Class deleted.");
               state.openClassId = null;
               syncOtherPages();
+              return loadAll();
+            });
+          }
+        );
+      }
+
+      if (el.hasAttribute("data-tc-approve") || el.hasAttribute("data-tc-decline")) {
+        var approve = el.hasAttribute("data-tc-approve");
+        el.disabled = true;
+        return post(CLASS_API, {
+          action: approve ? "approve_join" : "decline_join",
+          request_id: Number(el.getAttribute(approve ? "data-tc-approve" : "data-tc-decline"))
+        })
+          .then(function (data) {
+            toast(data.message || (approve ? "Approved." : "Declined."));
+            return loadAll();
+          })
+          .catch(function (err) {
+            el.disabled = false;
+            toast(err.message);
+          });
+      }
+
+      if (el.hasAttribute("data-tc-remove-student") && c) {
+        var studentId = Number(el.getAttribute("data-tc-remove-student"));
+        var who = el.getAttribute("data-tc-name") || "this student";
+        return confirmDialog(
+          "Remove " + who + " from " + c.title + "?",
+          "They lose access to the class. Work they haven't turned in is cleared, so it stops counting as missing. " +
+            "Work they turned in and their grades stay on record. They can ask to join again with the class code.",
+          "Remove student",
+          function () {
+            return post(CLASS_API, { action: "remove_student", classroom_id: Number(c.id), student_id: studentId }).then(function (data) {
+              closeDialog();
+              toast(data.message || "Removed.");
               return loadAll();
             });
           }

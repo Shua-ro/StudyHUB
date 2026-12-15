@@ -185,3 +185,37 @@ function clean_correction(string $status, $newScore, float $maxScore, $oldScore,
     }
     return [$score, mb_substr($why, 0, CORRECTION_REASON_MAX)];
 }
+
+// ---- changing work and deadlines after the fact ----
+
+// may a student change work they already turned in? before the deadline, yes. after it, work that
+// was turned in on time is locked: changing it now would make it late (and lose the late penalty),
+// and leaving it marked on time would let students keep working past the deadline.
+// work that was already late can still be updated, and counts as late from the new time
+function can_update_submission(string $status, bool $wasLate, string $timingState): bool
+{
+    if ($status !== 'submitted') {
+        return in_array($status, ['assigned', 'missing'], true) && $timingState !== 'closed';
+    }
+    if ($timingState === 'on_time') {
+        return true;
+    }
+    return $wasLate && $timingState === 'late';
+}
+
+// may the teacher move a deadline? later (or removing it) is always fine: the work reopens.
+// earlier is fine only if nothing was turned in after the new deadline, because that work was
+// accepted as on time and moving the deadline must not turn it into late work behind anyone's back
+function deadline_change_allowed(?string $oldDueAt, ?string $newDueAt, ?string $latestTurnedInAt): bool
+{
+    if ($newDueAt === null || $newDueAt === '') {
+        return true;
+    }
+    if ($oldDueAt !== null && $oldDueAt !== '' && rules_time($newDueAt) >= rules_time($oldDueAt)) {
+        return true;
+    }
+    if ($latestTurnedInAt === null || $latestTurnedInAt === '') {
+        return true;
+    }
+    return rules_time($latestTurnedInAt) <= rules_time($newDueAt);
+}

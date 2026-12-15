@@ -17,8 +17,10 @@ sequenceDiagram
 
     Admin->>API: create class, assign teacher
     API-->>Teacher: notification: you teach this class
-    Student->>API: join with class code
-    API->>DB: Assigned rows for open work
+    Student->>API: ask to join with class code
+    API-->>Teacher: notification: join request
+    Teacher->>API: approve (or decline)
+    API->>DB: member + Assigned rows for open work
     Teacher->>API: post assignment (deadline, late rule)
     API->>DB: one Assigned row per enrolled student
     Student->>API: turn in work

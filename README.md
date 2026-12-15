@@ -49,7 +49,7 @@ C:\xampp\php\php.exe C:\xampp\htdocs\StudyHUB\tests\rules_test.php
 | Admin       | `admin@studyhub.local`      | `admin123`      |
 
 Students and teachers sign up through the app. Teacher accounts need an admin's approval before
-they can log in. An admin creates each class and assigns its teacher; students join with the class code.
+they can log in. An admin creates each class and assigns its teacher; students ask to join with the class code, and the teacher approves them.
 
 ## Earlier version
 

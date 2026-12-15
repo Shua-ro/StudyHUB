@@ -63,8 +63,15 @@ only events and rules can set. Run `php tests/rules_test.php` if asked how you k
   missing at the deadline. Students only have a checkbox on their personal to-do list, under *My tools*.
 - **"What if the server is off at the deadline?"** The sweep catches up on the next run, from
   the scheduler, a page visit or the button, and the student is still marked Missing.
+- **"Can anyone with the class code get in?"** No. The code only sends a request; the class's teacher
+  (or an admin) approves or declines it in the People tab. The teacher can also remove a student:
+  their unfinished work is cleared, and what they turned in and their grades stay on record.
 - **"What if a student joins late?"** Work that's still open is Assigned to them. Work that was
   already past due is Excused, so it doesn't count against them.
+- **"Can a student keep editing after the deadline?"** No. Work turned in on time is locked once the
+  deadline passes, so it can't be quietly reworked. Work that was already late can still be updated.
+  A teacher can't move a deadline earlier than work that was turned in on time, so nobody's on-time
+  work becomes late behind their back.
 - **"Can an admin change a grade?"** No, and not even by sending requests to the server directly:
   only the class's own teacher posts, grades and excuses. Admins set classes up and can read every
   gradebook. Only a **super admin** can correct a final grade (Classes → Gradebook → Correct), and

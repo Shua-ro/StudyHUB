@@ -7,7 +7,7 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/assignment_rules.php';
 
-const CLASS_RULES_SCHEMA_VERSION = '2';   // 2: grade_corrections
+const CLASS_RULES_SCHEMA_VERSION = '3';   // 2: grade_corrections, 3: class_join_requests
 
 // the database's clock. every deadline comparison uses this, never PHP's time()
 function db_now($conn): string
@@ -98,6 +98,26 @@ function ensure_class_rules_schema($conn): void
   CONSTRAINT fk_gc_submission FOREIGN KEY (submission_id)
     REFERENCES classroom_submissions (id) ON DELETE CASCADE,
   CONSTRAINT fk_gc_user FOREIGN KEY (corrected_by)
+    REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB");
+
+    // students ask to join; the teacher approves before they become members
+    mysqli_query($conn, "CREATE TABLE IF NOT EXISTS class_join_requests (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  classroom_id  BIGINT UNSIGNED NOT NULL,
+  student_id    BIGINT UNSIGNED NOT NULL,
+  status        ENUM('pending','declined') NOT NULL DEFAULT 'pending',
+  requested_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_at    DATETIME        NULL,
+  decided_by    BIGINT UNSIGNED NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_join_request (classroom_id, student_id),
+  KEY idx_join_student (student_id),
+  CONSTRAINT fk_join_classroom FOREIGN KEY (classroom_id)
+    REFERENCES classrooms (id) ON DELETE CASCADE,
+  CONSTRAINT fk_join_student FOREIGN KEY (student_id)
+    REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_join_decider FOREIGN KEY (decided_by)
     REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB");
 

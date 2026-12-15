@@ -1129,10 +1129,10 @@ function asset(string $path): string
           </div>
           <button
             type="button"
-            class="classroom-button classroom-primary"
+            class="classroom-button"
             id="class-join-toggle"
           >
-            + Join class
+            Join a class
           </button>
         </div>
         <div
@@ -1159,8 +1159,16 @@ function asset(string $path): string
             Cancel
           </button>
         </form>
-        <div id="student-class-cards" class="classroom-grid"></div>
-        <div id="student-class-detail" class="classroom-detail" hidden></div>
+        <!-- classes this student asked to join, waiting for the teacher (classroom.js) -->
+        <ul id="student-join-pending" class="sc-pending" aria-label="Join requests" hidden></ul>
+        <!-- drawn by classroom_tasks.js: one tab per class, the chosen class's header,
+             its work grouped by what's left to do, and its posts and grade on the side -->
+        <div id="student-class-cards" class="sc-switch" role="tablist" aria-label="Classes"></div>
+        <div id="student-class-banner" hidden></div>
+        <div class="sc-page">
+          <div id="student-ctask-workspace"><div id="student-ctask-list-holder"></div></div>
+          <aside id="student-class-detail" class="sc-side" aria-label="Posts and grade" hidden></aside>
+        </div>
       </section>
       <section
         id="dashboard"

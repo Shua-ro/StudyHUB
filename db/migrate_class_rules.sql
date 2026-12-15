@@ -54,5 +54,26 @@ CREATE TABLE IF NOT EXISTS grade_corrections (
     REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
-INSERT INTO app_settings (setting_key, setting_value) VALUES ('schema_class_rules', '2')
+-- a student asking to join a class with its code. the teacher (or an admin) approves it, which
+-- makes them a member, or declines it. approved requests are deleted: membership is the record
+CREATE TABLE IF NOT EXISTS class_join_requests (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  classroom_id  BIGINT UNSIGNED NOT NULL,
+  student_id    BIGINT UNSIGNED NOT NULL,
+  status        ENUM('pending','declined') NOT NULL DEFAULT 'pending',
+  requested_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_at    DATETIME        NULL,
+  decided_by    BIGINT UNSIGNED NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_join_request (classroom_id, student_id),
+  KEY idx_join_student (student_id),
+  CONSTRAINT fk_join_classroom FOREIGN KEY (classroom_id)
+    REFERENCES classrooms (id) ON DELETE CASCADE,
+  CONSTRAINT fk_join_student FOREIGN KEY (student_id)
+    REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT fk_join_decider FOREIGN KEY (decided_by)
+    REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+INSERT INTO app_settings (setting_key, setting_value) VALUES ('schema_class_rules', '3')
 ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value);
