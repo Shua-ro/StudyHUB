@@ -245,10 +245,18 @@ body {
   white-space: nowrap;
 }
 
-.app-brand img {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
+.app-brand .brand-mark {
+  width: 28px;
+  height: 28px;
+}
+
+/* line mark from assets/logo.svg?v=3, painted in the text colour so it follows the theme */
+.brand-mark {
+  display: inline-block;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url("../assets/logo.svg?v=3") center / contain no-repeat;
+  mask: url("../assets/logo.svg?v=3") center / contain no-repeat;
 }
 
 #app-message {

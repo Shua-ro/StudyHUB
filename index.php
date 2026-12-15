@@ -34,7 +34,7 @@ function asset(string $path): string
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>StudyHub</title>
-    <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+    <link rel="icon" href="assets/logo.svg?v=3" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -116,7 +116,7 @@ function asset(string $path): string
 
     <header class="app-header" data-view="student teacher admin">
       <a class="app-brand" href="#dashboard" aria-label="StudyHub home">
-        <img src="assets/logo.svg" alt="" width="32" height="32" />
+        <span class="brand-mark" aria-hidden="true"></span>
         <span>StudyHub</span>
       </a>
       <p id="app-message" role="status" aria-live="polite" hidden></p>
