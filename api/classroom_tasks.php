@@ -158,6 +158,43 @@ try {
     // read the gradebook; a super admin corrects a grade on the record (api/gradebook.php)
     $isTeacher = $role === 'teacher';
 
+    // the grader's text viewer: the first 200 KB of a text or code file turned in to this teacher's class
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'file_text') {
+        if (!$isTeacher) {
+            reply(['ok' => false, 'message' => 'Only the class\'s teacher can read this.'], 403);
+        }
+        $fileRows = fetch_all_rows(
+            $conn,
+            'SELECT f.file_path, f.file_name
+             FROM classroom_submission_files f
+             INNER JOIN classroom_submissions cs ON cs.id = f.submission_id
+             INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+             INNER JOIN classrooms c ON c.id = ct.classroom_id
+             WHERE f.id = ? AND c.teacher_id = ?
+             LIMIT 1',
+            'ii',
+            [(int) ($_GET['id'] ?? 0), $userId]
+        );
+        $textPath = $fileRows ? submission_upload_dir() . '/' . basename($fileRows[0]['file_path']) : '';
+        if (!$fileRows || !is_file($textPath)) {
+            reply(['ok' => false, 'message' => 'File not found.'], 404);
+        }
+        $textExt = strtolower(pathinfo($fileRows[0]['file_name'], PATHINFO_EXTENSION));
+        if (!in_array($textExt, SUBMISSION_PREVIEW_TEXT, true)) {
+            reply(['ok' => false, 'message' => 'This file type can\'t be shown as text.'], 415);
+        }
+        $cap = 200 * 1024;
+        $handle = fopen($textPath, 'rb');
+        $text = (string) fread($handle, $cap);
+        fclose($handle);
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            // a cut in the middle of a character is fine; anything else is not text we can show
+            $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        }
+        reply(['ok' => true, 'name' => $fileRows[0]['file_name'], 'text' => $text,
+            'truncated' => filesize($textPath) > $cap]);
+    }
+
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $tasks = [];
         $submissions = [];

@@ -76,7 +76,7 @@ function roster_class($conn, array $user, int $classroomId): array
 function join_requests_for($conn, string $role, int $userId, bool $isAdmin): array
 {
     $select = 'SELECT r.id, r.classroom_id, r.student_id, r.status, r.requested_at, r.decided_at,
-                      u.display_name AS student_name, c.title AS classroom_title, c.class_code,
+                      u.display_name AS student_name, u.username AS student_email, c.title AS classroom_title, c.class_code,
                       t.display_name AS teacher_name
                FROM class_join_requests r
                INNER JOIN users u ON u.id = r.student_id
@@ -252,7 +252,7 @@ try {
                 if ($isAdmin) {
                     $sstmt = mysqli_prepare(
                         $conn,
-                        'SELECT DISTINCT u.id, u.display_name AS name, c.id AS classroom_id, c.title AS classroom_title
+                        'SELECT DISTINCT u.id, u.display_name AS name, u.username AS email, c.id AS classroom_id, c.title AS classroom_title
                          FROM classroom_members m
                          INNER JOIN users u ON u.id = m.student_id
                          INNER JOIN classrooms c ON c.id = m.classroom_id
@@ -262,7 +262,7 @@ try {
                 } else {
                     $sstmt = mysqli_prepare(
                         $conn,
-                        'SELECT DISTINCT u.id, u.display_name AS name, c.id AS classroom_id, c.title AS classroom_title
+                        'SELECT DISTINCT u.id, u.display_name AS name, u.username AS email, c.id AS classroom_id, c.title AS classroom_title
                          FROM classroom_members m
                          INNER JOIN users u ON u.id = m.student_id
                          INNER JOIN classrooms c ON c.id = m.classroom_id

@@ -11,14 +11,9 @@
     submissions: [],
     metrics: {},
     selectedClassId: "",
-    subClassFilter: "",
-    subStatusFilter: "",
     fbClassFilter: "",
     fbStatusFilter: ""
   };
-
-  var subPage = 1;
-  var SUB_PAGE_SIZE = 10;
 
   window.classroomTaskState = taskState;
 
@@ -977,93 +972,6 @@
     }
   }
 
-  function handleGradeSubmission(submissionId) {
-    var sub = null;
-    for (var i = 0; i < taskState.submissions.length; i++) {
-      if (Number(taskState.submissions[i].id) === Number(submissionId)) {
-        sub = taskState.submissions[i];
-        break;
-      }
-    }
-    if (!sub) return;
-
-    var maxScore = sub.max_score != null ? sub.max_score : 100;
-    // the teacher grades the work itself; the system takes any late penalty off afterwards
-    var defaultScore = sub.raw_score != null ? String(Number(sub.raw_score)) : sub.score != null ? String(sub.score) : "";
-    var latePct = Number(sub.is_late) && sub.late_policy === "penalty"
-      ? Math.min(100, Number(sub.days_late) * Number(sub.late_penalty_pct || 0)) : 0;
-    var defaultFeedback = sub.feedback != null ? String(sub.feedback) : "";
-
-    openModal({
-      title: "Review & Grade Submission",
-      subtitle: sub.student_name + " • " + sub.classroom_title + " • " + sub.task_title,
-      saveLabel: "Save Grade",
-      bodyHtml: [
-        '<div style="padding:0.75rem;border-radius:8px;background:rgba(255,255,255,0.04);">',
-        '  <div class="section-note" style="margin-bottom:0.35rem;">Student Submission</div>',
-        sub.submission_text
-          ? '  <div style="white-space:pre-wrap;word-break:break-word;">' + escapeHtml(sub.submission_text) + "</div>"
-          : "",
-        sub.files && sub.files.length
-          ? '  <div style="margin-top:' + (sub.submission_text ? "0.6rem" : "0") + ';">' +
-            fileLinksHtml(sub.files) +
-            "</div>"
-          : "",
-        "</div>",
-        "<div>",
-        Number(sub.is_late)
-          ? '  <p class="ctask-late-note" role="note">Turned in ' + escapeHtml(sub.days_late) + " day(s) late. " +
-            (latePct ? "The system takes " + latePct + "% off the score you give (" + escapeHtml(sub.late_penalty_pct) + "% per day)." : "No late penalty for this task.") + "</p>"
-          : "",
-        '  <label for="ctask-modal-score">Score for the work (0 – ' + escapeHtml(maxScore) + ")</label>",
-        '  <input id="ctask-modal-score" type="number" min="0" max="' + escapeHtml(maxScore) + '" step="0.5" value="' + escapeHtml(defaultScore) + '" required />',
-        latePct ? '  <p class="section-note" id="ctask-modal-final" aria-live="polite"></p>' : "",
-        "</div>",
-        "<div>",
-        '  <label for="ctask-modal-feedback">Feedback (optional)</label>',
-        '  <textarea id="ctask-modal-feedback" rows="3" placeholder="Add comments or grade notes...">' + escapeHtml(defaultFeedback) + "</textarea>",
-        "</div>"
-      ].join("\n"),
-      onSave: function () {
-        var scoreVal = ((byId("ctask-modal-score") || {}).value || "").trim();
-        var feedbackVal = ((byId("ctask-modal-feedback") || {}).value || "").trim();
-        var notice = byId("classroom-notice");
-
-        postTaskAction({
-          action: "grade_submission",
-          submission_id: Number(submissionId),
-          score: scoreVal,
-          feedback: feedbackVal
-        })
-          .then(function (data) {
-            closeModal();
-            showNotice(notice, data.message || "Grade saved!", false);
-            // the gradebook (teacher_classroom.js) redraws on this
-            window.dispatchEvent(new CustomEvent("studyhub:work-graded", { detail: { submissionId: Number(submissionId) } }));
-            return loadClassroomTasks();
-          })
-          .catch(function (err) {
-            setModalError(err.message);
-          });
-      }
-    });
-
-    // late work: show the final score the system will record as the teacher types
-    var scoreInput = byId("ctask-modal-score");
-    var finalNote = byId("ctask-modal-final");
-    if (latePct && scoreInput && finalNote) {
-      var showFinal = function () {
-        var raw = Number(scoreInput.value);
-        finalNote.textContent = scoreInput.value === "" || isNaN(raw)
-          ? "Final score after the " + latePct + "% late penalty appears here."
-          : "Final score: " + (Math.round(raw * (1 - latePct / 100) * 100) / 100) + " / " + maxScore +
-            " (" + raw + " − " + latePct + "% late penalty)";
-      };
-      scoreInput.addEventListener("input", showFinal);
-      showFinal();
-    }
-  }
-
   function getFilteredTasks() {
     if (!taskState.selectedClassId) return taskState.tasks;
     return taskState.tasks.filter(function (t) {
@@ -1121,39 +1029,12 @@
 
     clsSelect.addEventListener("change", function () {
       taskState[classStateKey] = this.value;
-      if (classStateKey === "subClassFilter") subPage = 1;
       onChange();
     });
     stSelect.addEventListener("change", function () {
       taskState[statusStateKey] = this.value;
-      if (statusStateKey === "subStatusFilter") subPage = 1;
       onChange();
     });
-  }
-
-  function paginateSubmissions(items, renderRowsFn) {
-    var total = items.length;
-    var totalPages = Math.max(1, Math.ceil(total / SUB_PAGE_SIZE));
-    if (subPage > totalPages) subPage = totalPages;
-    if (subPage < 1) subPage = 1;
-
-    var start = (subPage - 1) * SUB_PAGE_SIZE;
-    var slice = items.slice(start, start + SUB_PAGE_SIZE);
-
-    renderRowsFn(slice);
-
-    var pager = byId("teacher-submissions-pagination");
-    if (!pager) return;
-
-    if (total <= SUB_PAGE_SIZE) {
-      pager.innerHTML = "";
-      return;
-    }
-
-    pager.innerHTML =
-      '<button type="button" class="btn" data-sub-page="' + (subPage - 1) + '"' + (subPage <= 1 ? " disabled" : "") + ">Previous</button>" +
-      "<span>Page " + subPage + " of " + totalPages + " (" + total + " submissions)</span>" +
-      '<button type="button" class="btn" data-sub-page="' + (subPage + 1) + '"' + (subPage >= totalPages ? " disabled" : "") + ">Next</button>";
   }
 
   function renderDeduplicatedStudents() {
@@ -1279,89 +1160,6 @@
             );
           })
           .join("");
-      }
-    }
-
-    var subRowsEl = byId("teacher-submission-rows");
-    if (subRowsEl) {
-      var subTable = subRowsEl.closest("table");
-      ensureTableFilterBar(
-        subTable,
-        "ctask-sub-filter-bar",
-        "subClassFilter",
-        "subStatusFilter",
-        renderTeacherTaskSections
-      );
-
-      var filteredSubs = taskState.submissions.filter(function (s) {
-        if (taskState.subClassFilter && String(s.classroom_id) !== String(taskState.subClassFilter)) {
-          return false;
-        }
-        if (taskState.subStatusFilter && String(s.status) !== String(taskState.subStatusFilter)) {
-          return false;
-        }
-        return true;
-      });
-
-      if (!filteredSubs.length) {
-        subRowsEl.innerHTML =
-          '<tr><td colspan="6" class="section-note">No matching student submissions.</td></tr>';
-        var emptyPager = byId("teacher-submissions-pagination");
-        if (emptyPager) emptyPager.innerHTML = "";
-      } else {
-        paginateSubmissions(filteredSubs, function (pageItems) {
-          subRowsEl.innerHTML = pageItems
-            .map(function (s) {
-              var statusBadge =
-                s.status === "graded"
-                  ? '<span class="ctask-pill ctask-pill--green">Graded (' +
-                    escapeHtml(s.score) +
-                    "/" +
-                    escapeHtml(s.max_score) +
-                    ")</span>"
-                  : '<span class="ctask-pill ctask-pill--amber">Pending review</span>';
-              if (Number(s.is_late)) {
-                statusBadge += ' <span class="ctask-pill ctask-pill--red">' + escapeHtml(s.days_late) + ' day(s) late</span>';
-              }
-              var btnLabel = s.status === "graded" ? "Edit grade" : "Review submission";
-              var preview = String(s.submission_text || "");
-              if (preview.length > 90) preview = preview.slice(0, 90) + "…";
-              var nFiles = s.files ? s.files.length : 0;
-              if (nFiles) {
-                preview =
-                  (preview ? preview + " • " : "") +
-                  "📎 " +
-                  (nFiles === 1 ? s.files[0].file_name : nFiles + " files");
-              }
-
-              return [
-                "<tr>",
-                "  <td><strong>" + escapeHtml(s.student_name) + "</strong></td>",
-                "  <td>" + escapeHtml(s.classroom_title) + "</td>",
-                "  <td><strong>" +
-                  escapeHtml(s.task_title) +
-                  '</strong><br><small class="section-note">' +
-                  escapeHtml(preview) +
-                  "</small></td>",
-                '  <td class="nowrap">' + escapeHtml(dateTimeText(s.submitted_at)) + "</td>",
-                "  <td>" + statusBadge + "</td>",
-                '  <td><button type="button" class="classroom-button" data-grade-sub="' +
-                  escapeHtml(s.id) +
-                  '">' +
-                  btnLabel +
-                  "</button></td>",
-                "</tr>"
-              ].join("\n");
-            })
-            .join("");
-
-          var gradeBtns = subRowsEl.querySelectorAll("[data-grade-sub]");
-          for (var g = 0; g < gradeBtns.length; g++) {
-            gradeBtns[g].addEventListener("click", function () {
-              handleGradeSubmission(Number(this.getAttribute("data-grade-sub")));
-            });
-          }
-        });
       }
     }
 
@@ -2101,7 +1899,7 @@
       });
   }
 
-  // teacher_classroom.js uses these to refresh after task changes + open submissions filtered to a class
+  // teacher_classroom.js uses these to refresh after task changes + open the Grading page filtered to a class
   window.classroomTasks = {
     reload: loadClassroomTasks,
     // files.js: let the viewer know names/sizes of files it renders itself.
@@ -2115,26 +1913,14 @@
     // teacher_classroom.js: the task form's file picker and the files on a task card
     filePicker: createFilePicker,
     attachmentsHtml: attachmentsHtml,
-    // the gradebook's Grade button: the same grade dialog as the Submissions page
+    // the gradebook's Grade button and "review" links: the Grading page (js/teacher_grading.js) does the grading
     grade: function (submissionId) {
-      var known = taskState.submissions.some(function (s) { return Number(s.id) === Number(submissionId); });
-      if (known) return handleGradeSubmission(submissionId);
-      loadClassroomTasks().then(function () { handleGradeSubmission(submissionId); });
+      if (window.teacherGrading) window.teacherGrading.openSubmission(submissionId);
     },
     showSubmissions: function (classId) {
-      taskState.subClassFilter = classId ? String(classId) : "";
-      taskState.subStatusFilter = "";
-      subPage = 1;
-      renderTeacherTaskSections();
+      if (window.teacherGrading) window.teacherGrading.showClass(classId);
     }
   };
-
-  document.addEventListener("click", function (e) {
-    var btn = e.target.closest("[data-sub-page]");
-    if (!btn || btn.disabled) return;
-    subPage = Number(btn.getAttribute("data-sub-page")) || 1;
-    renderTeacherTaskSections();
-  });
 
   document.addEventListener("DOMContentLoaded", function () {
     injectStyles();

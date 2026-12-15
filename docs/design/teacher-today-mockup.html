@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StudyHub · Teacher Today (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#f3f0e8; --panel:#fffdf8; --panel-2:#f8f5ee; --line:#e7e2d6; --line-2:#d9d3c4;
+  --ink:#1d211d; --ink-2:#5b615a; --ink-3:#8a8f87;
+  --green:#0b7556; --green-deep:#0a3d2e; --green-soft:#e3efe8; --mint:#bfe3cf;
+  --amber:#a8650a; --amber-soft:#f7ead2; --red:#b23a2a; --red-soft:#f7e3de;
+  --r-xl:22px; --r-lg:16px; --r-md:12px;
+  --shadow:0 1px 0 rgba(29,33,29,.03),0 10px 30px -18px rgba(29,33,29,.18);
+  --display:"Bricolage Grotesque",system-ui,sans-serif; --ui:"Plus Jakarta Sans",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--ui);color:var(--ink);background:var(--canvas);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+
+/* sidebar */
+.side{padding:22px 16px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:600;font-size:19px;padding:0 10px 22px}
+.brand-mark{width:30px;height:30px;border-radius:9px;background:var(--green-deep);display:grid;place-items:center}
+.nav{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:12px;color:var(--ink-2);font-weight:500;text-decoration:none}
+.nav svg{width:18px;height:18px;flex:none}
+.nav:hover{background:var(--panel-2)}
+.nav.on{background:var(--green-deep);color:#f3f7f4}
+.nav .n{margin-left:auto;font-size:12px;font-weight:600;color:var(--ink-3)}
+.group{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);padding:20px 12px 6px}
+.cls .dot{width:9px;height:9px;border-radius:3px;flex:none}
+.cls .n{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:0 8px;color:var(--ink-2)}
+.cls .req{background:var(--amber-soft);border-color:transparent;color:var(--amber)}
+.me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.me small{display:block;color:var(--ink-3);font-size:12px}
+
+/* main */
+.main{padding:26px 34px 40px;display:flex;flex-direction:column;gap:22px;max-width:1240px}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+.eyebrow{color:var(--ink-3);font-weight:500;font-size:13px}
+h1{font-family:var(--display);font-weight:500;font-size:44px;letter-spacing:-.02em;line-height:1.05;margin-top:4px}
+.figs{display:flex;gap:30px}
+.fig b{font-family:var(--display);font-weight:400;font-size:44px;letter-spacing:-.03em;line-height:1;display:block}
+.fig span{font-size:12.5px;color:var(--ink-2);font-weight:500}
+.fig.warn b{color:var(--red)}
+
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+.col{display:flex;flex-direction:column;gap:20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:var(--shadow);padding:20px 22px}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.ph h2{font-family:var(--display);font-weight:500;font-size:19px;letter-spacing:-.01em}
+.ph h2 em{font-style:normal;color:var(--ink-3);font-weight:400;margin-left:6px}
+.link{color:var(--ink-2);font-weight:500;font-size:13px;text-decoration:none}
+
+.tabs{display:inline-flex;gap:2px;background:var(--panel-2);border:1px solid var(--line);padding:3px;border-radius:999px;margin:6px 0 8px}
+.tabs span{padding:4px 12px;border-radius:999px;font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.tabs .on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+
+.row{display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--line)}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:13px}
+.who b{font-weight:600}
+.who small{display:block;color:var(--ink-3);font-size:12.5px}
+.tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.late{background:var(--amber-soft);color:var(--amber)}
+.miss{background:var(--red-soft);color:var(--red)}
+.ok{background:var(--green-soft);color:var(--green)}
+.quiet{color:var(--ink-3);font-weight:500;font-size:12.5px}
+.btn{font:600 13px var(--ui);padding:8px 16px;border-radius:999px;border:1px solid var(--line-2);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn.pri{background:var(--green);border-color:var(--green);color:#fff}
+
+/* deadline focus card: the one dark panel */
+.focus{background:var(--green-deep);color:#e9f2ec;border:none;position:relative;overflow:hidden}
+.focus .ph h2{color:#fff}
+.focus small{color:#a9c7b6}
+.count{font-family:var(--display);font-size:46px;font-weight:400;letter-spacing:-.03em;line-height:1;color:#fff;margin:14px 0 4px}
+.count i{font-style:normal;font-size:20px;color:#a9c7b6;margin:0 6px 0 2px}
+.prog{display:flex;gap:5px;margin:18px 0 10px}
+.prog span{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.12)}
+.prog .in{background:var(--mint)}
+.focus .legend{display:flex;justify-content:space-between;font-size:12.5px;color:#a9c7b6}
+.stack{display:flex;margin-top:16px;align-items:center}
+.stack .av{width:30px;height:30px;font-size:11px;border:2px solid var(--green-deep);margin-left:-8px}
+.stack .av:first-child{margin-left:0}
+.rule{margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12);font-size:12.5px;color:#cfe1d6;display:flex;justify-content:space-between}
+.ring{position:absolute;right:-60px;top:-60px;width:210px;height:210px;border-radius:50%;border:1px solid rgba(255,255,255,.07)}
+.ring.b{right:-20px;top:-20px;width:130px;height:130px}
+
+.risk{display:grid;grid-template-columns:34px minmax(0,1fr) 64px;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.risk .av{width:34px;height:34px;font-size:12px}
+.risk small{display:block;color:var(--ink-3);font-size:12.5px}
+.spark{width:64px;height:24px}
+
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
+.day{border-radius:12px;padding:9px 0 10px;text-align:center;background:var(--panel-2);border:1px solid transparent}
+.day small{display:block;color:var(--ink-3);font-size:11.5px;font-weight:600}
+.day b{font-family:var(--display);font-weight:500;font-size:17px}
+.day.today{background:var(--panel);border-color:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+.day .pips{display:flex;justify-content:center;gap:3px;height:6px;margin-top:4px}
+.day .pips i{width:6px;height:6px;border-radius:50%}
+.dl{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid var(--line);margin-top:2px}
+.dl small{display:block;color:var(--ink-3);font-size:12.5px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#bfe3cf" stroke-width="2" stroke-linecap="round"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/></svg></span>StudyHub</div>
+    <a class="nav on" href="#"><svg><use href="#i-home"/></svg>Today</a>
+    <a class="nav" href="#"><svg><use href="#i-inbox"/></svg>Grading<span class="n">6</span></a>
+    <a class="nav" href="#"><svg><use href="#i-folder"/></svg>Files</a>
+
+    <div class="group">Your classes</div>
+    <a class="nav cls" href="#"><span class="dot" style="background:#0b7556"></span>Web Systems<span class="n req" title="1 join request">1 new</span></a>
+    <a class="nav cls" href="#"><span class="dot" style="background:#c98a2b"></span>Data Structures<span class="n">2</span></a>
+    <a class="nav cls" href="#"><span class="dot" style="background:#6f7fb8"></span>Networks</a>
+
+    <div class="me"><span class="av" style="background:#e3efe8;color:#0b7556">MD</span><div><b>Ms. Dela Cruz</b><small>Teacher</small></div></div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <div>
+        <div class="eyebrow">Tuesday, December 15</div>
+        <h1>Today</h1>
+      </div>
+      <div class="figs">
+        <div class="fig"><b>6</b><span>to grade</span></div>
+        <div class="fig warn"><b>2</b><span>students at risk</span></div>
+        <div class="fig"><b>3h</b><span>until Lab 3 closes</span></div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="col">
+        <section class="panel">
+          <div class="ph"><h2>Needs grading<em>6</em></h2><a class="link" href="#">Open queue →</a></div>
+          <div class="tabs"><span class="on">Oldest first</span><span>By class</span><span>Late only</span></div>
+          <div class="row">
+            <span class="av" style="background:#f7ead2;color:#a8650a">CR</span>
+            <div class="who"><b>Carlo Reyes</b> · Lab 1: Responsive layout<small>Web Systems · turned in 4 days ago</small></div>
+            <span class="tag late">2 days late · −20%</span>
+            <button class="btn pri">Grade</button>
+          </div>
+          <div class="row">
+            <span class="av" style="background:#e5e9f5;color:#4a5a99">MC</span>
+            <div class="who"><b>Mia Cruz</b> · Lab 2: Forms and validation<small>Web Systems · 2 days ago</small></div>
+            <span class="quiet">on time</span>
+            <button class="btn">Grade</button>
+          </div>
+          <div class="row">
+            <span class="av" style="background:#e3efe8;color:#0b7556">AL</span>
+            <div class="who"><b>Ana Lim</b> · Lab 2: Forms and validation<small>Web Systems · yesterday</small></div>
+            <span class="quiet">on time</span>
+            <button class="btn">Grade</button>
+          </div>
+          <div class="row">
+            <span class="av" style="background:#f3e4ee;color:#8a3f72">JT</span>
+            <div class="who"><b>Jo Tan</b> · Quiz 2: Linked lists<small>Data Structures · yesterday</small></div>
+            <span class="quiet">on time</span>
+            <button class="btn">Grade</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="ph"><h2>This week</h2><a class="link" href="#">All deadlines →</a></div>
+          <div class="week">
+            <div class="day"><small>Mon</small><b>14</b><div class="pips"></div></div>
+            <div class="day today"><small>Tue</small><b>15</b><div class="pips"><i style="background:#0b7556"></i></div></div>
+            <div class="day"><small>Wed</small><b>16</b><div class="pips"></div></div>
+            <div class="day"><small>Thu</small><b>17</b><div class="pips"><i style="background:#c98a2b"></i><i style="background:#0b7556"></i></div></div>
+            <div class="day"><small>Fri</small><b>18</b><div class="pips"></div></div>
+            <div class="day"><small>Sat</small><b>19</b><div class="pips"></div></div>
+            <div class="day"><small>Sun</small><b>20</b><div class="pips"></div></div>
+          </div>
+          <div class="dl" style="margin-top:12px"><div><b>Quiz 1: HTML basics</b><small>Web Systems · Thu 11:59 pm · late work loses 10% a day</small></div><span class="quiet">0 of 5 in</span></div>
+          <div class="dl"><div><b>Problem set 3</b><small>Data Structures · Thu 5:00 pm · no late work</small></div><span class="quiet">1 of 4 in</span></div>
+        </section>
+      </div>
+
+      <div class="col">
+        <section class="panel focus">
+          <span class="ring"></span><span class="ring b"></span>
+          <div class="ph"><h2>Lab 3 closes today</h2></div>
+          <small>Web Systems · 5:00 pm</small>
+          <div class="count">3<i>h</i>12<i>m</i></div>
+          <small>left before anyone who hasn't turned in is marked Missing</small>
+          <div class="prog"><span class="in"></span><span class="in"></span><span></span><span></span><span></span></div>
+          <div class="legend"><span>2 of 5 turned in</span><span>3 not yet</span></div>
+          <div class="stack">
+            <span class="av" style="background:#f7ead2;color:#a8650a">ES</span>
+            <span class="av" style="background:#e5e9f5;color:#4a5a99">MC</span>
+            <span class="av" style="background:#f3e4ee;color:#8a3f72">JT</span>
+            <span style="margin-left:10px;font-size:12.5px;color:#cfe1d6">haven't turned it in</span>
+          </div>
+          <div class="rule"><span>Late rule</span><span>−10% per day, up to 3 days</span></div>
+        </section>
+
+        <section class="panel">
+          <div class="ph"><h2>At risk<em>2</em></h2><a class="link" href="#">Roster →</a></div>
+          <div class="risk">
+            <span class="av" style="background:#f7ead2;color:#a8650a">ES</span>
+            <div><b>Eli Santos</b><small>2 missing · last turned in 9 days ago</small></div>
+            <svg class="spark" viewBox="0 0 64 24"><polyline fill="none" stroke="#b23a2a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="2,6 14,8 26,7 38,13 50,17 62,20"/></svg>
+          </div>
+          <div class="risk">
+            <span class="av" style="background:#f3e4ee;color:#8a3f72">JT</span>
+            <div><b>Jo Tan</b><small>average 71%, below 75%</small></div>
+            <svg class="spark" viewBox="0 0 64 24"><polyline fill="none" stroke="#a8650a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="2,9 14,7 26,12 38,10 50,14 62,15"/></svg>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

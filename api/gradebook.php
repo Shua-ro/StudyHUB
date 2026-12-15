@@ -165,9 +165,28 @@ function teacher_view($conn, array $user): array
 {
     $ids = teacher_class_ids($conn, $user);
     if (!$ids) {
-        return ['classes' => [], 'needs_grading' => [], 'at_risk' => [], 'upcoming' => []];
+        return ['now' => db_now($conn), 'classes' => [], 'needs_grading' => [], 'at_risk' => [], 'upcoming' => []];
     }
     $in = implode(',', $ids);   // integers only
+    $now = db_now($conn);
+
+    // per class counters for the sidebar: work to grade and students asking to join
+    $toGrade = [];
+    foreach (rows($conn,
+        "SELECT ct.classroom_id, COUNT(*) AS n
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN classroom_members cm ON cm.classroom_id = ct.classroom_id AND cm.student_id = cs.student_id
+         WHERE ct.classroom_id IN ($in) AND cs.status = 'submitted'
+         GROUP BY ct.classroom_id") as $r) {
+        $toGrade[(int) $r['classroom_id']] = (int) $r['n'];
+    }
+    $pending = [];
+    foreach (rows($conn,
+        "SELECT classroom_id, COUNT(*) AS n FROM class_join_requests
+         WHERE classroom_id IN ($in) AND status = 'pending' GROUP BY classroom_id") as $r) {
+        $pending[(int) $r['classroom_id']] = (int) $r['n'];
+    }
 
     $classes = rows($conn,
         "SELECT c.id, c.title, c.section, c.term, c.class_code,
@@ -196,7 +215,19 @@ function teacher_view($conn, array $user): array
     }
     usort($atRisk, fn ($a, $b) => [$b['missing'], $a['average'] ?? 101] <=> [$a['missing'], $b['average'] ?? 101]);
 
-    $upcoming = array_map(function ($r) {
+    // who still hasn't turned each open task in (status 'assigned'), by name
+    $waiting = [];
+    foreach (rows($conn,
+        "SELECT cs.task_id, u.display_name
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN users u ON u.id = cs.student_id
+         WHERE ct.classroom_id IN ($in) AND ct.closed_at IS NULL AND cs.status = 'assigned'
+         ORDER BY u.display_name") as $r) {
+        $waiting[(int) $r['task_id']][] = $r['display_name'];
+    }
+
+    $upcoming = array_map(function ($r) use ($waiting) {
         return [
             'task_id'      => (int) $r['id'],
             'title'        => $r['title'],
@@ -204,12 +235,14 @@ function teacher_view($conn, array $user): array
             'class_title'  => $r['class_title'],
             'due_at'       => $r['due_at'],
             'late_policy'  => $r['late_policy'],
+            'late_penalty_pct' => (int) $r['late_penalty_pct'],
+            'waiting'      => $waiting[(int) $r['id']] ?? [],
             'turned_in'    => (int) $r['turned_in'],
             'assigned'     => (int) $r['assigned'],
             'students'     => (int) $r['students'],
         ];
     }, rows($conn,
-        "SELECT ct.id, ct.title, ct.classroom_id, c.title AS class_title, ct.due_at, ct.late_policy,
+        "SELECT ct.id, ct.title, ct.classroom_id, c.title AS class_title, ct.due_at, ct.late_policy, ct.late_penalty_pct,
                 SUM(cs.status IN ('submitted','graded')) AS turned_in,
                 SUM(cs.status = 'assigned') AS assigned,
                 SUM(cs.status <> 'excused') AS students
@@ -222,7 +255,13 @@ function teacher_view($conn, array $user): array
          LIMIT 10"));
 
     return [
-        'classes'       => array_map(fn ($c) => ['id' => (int) $c['id'], 'students' => (int) $c['students']] + $c, $classes),
+        'now'           => $now,
+        'classes'       => array_map(fn ($c) => [
+            'id' => (int) $c['id'],
+            'students' => (int) $c['students'],
+            'to_grade' => $toGrade[(int) $c['id']] ?? 0,
+            'pending_requests' => $pending[(int) $c['id']] ?? 0,
+        ] + $c, $classes),
         'needs_grading' => $needsGrading,
         'at_risk'       => $atRisk,
         'upcoming'      => $upcoming,

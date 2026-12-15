@@ -114,8 +114,47 @@ function asset(string $path): string
       </defs>
     </svg>
 
-    <header class="app-header" data-view="student teacher admin">
+    <aside class="app-side" data-view="student teacher admin">
       <a class="app-brand" href="#dashboard" aria-label="StudyHub home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>StudyHub</span>
+      </a>
+      <nav
+        class="primary-nav"
+        aria-label="Primary"
+        data-view="student teacher admin"
+      >
+        <ul>
+          <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
+          <li data-view="admin"><a href="#admin-classes"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classes</span></a></li>
+          <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span><b class="nav-count" id="nav-reset-count" aria-hidden="true" hidden></b><i class="sr-only" id="nav-reset-count-text"></i></a></li>
+          <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
+          <li data-view="admin"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
+          <li data-view="admin"><a href="#admin-settings"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>Settings</span></a></li>
+          <li data-view="admin" class="nav-desktop-only"><a href="#system-checks"><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg><span>System checks</span></a></li>
+          <li data-view="teacher"><a href="#teacher-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a></li>
+          <li data-view="student">
+            <a href="#dashboard" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a>
+          </li>
+          <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classroom</span></a></li>
+          <li data-view="student" class="nav-group-label" aria-hidden="true">My tools</li>
+          <li data-view="teacher"><a href="#teacher-submissions"><svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg><span>Grading</span><b class="nav-n" id="nav-grading-count" aria-hidden="true" hidden></b><i class="sr-only" id="nav-grading-count-text"></i></a></li>
+          <li data-view="teacher"><a href="#teacher-students"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Students</span></a></li>
+          <li data-view="teacher" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
+          <li data-view="teacher" class="nav-group-label nav-classes-label" aria-hidden="true">Your classes</li>
+          <li data-view="teacher" class="nav-classes-wrap"><ul id="nav-classes" aria-label="Your classes"></ul></li>
+          <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>All classes</span></a></li>
+          <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>My tasks</span></a></li>
+          <li data-view="student"><a href="#schedules"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg><span>Schedules</span></a></li>
+          <li data-view="student"><a href="#notes"><svg class="icon" aria-hidden="true"><use href="#i-note" /></svg><span>Notes</span></a></li>
+          <li data-view="student" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <header class="app-header" data-view="student teacher admin">
+      <!-- phones only: the sidebar is a bottom bar there, so the brand sits in the top row -->
+      <a class="app-brand app-brand-phone" href="#dashboard" aria-label="StudyHub home">
         <span class="brand-mark" aria-hidden="true"></span>
         <span>StudyHub</span>
       </a>
@@ -216,36 +255,6 @@ function asset(string $path): string
         </select>
       </div>
     </header>
-
-    <nav
-      class="primary-nav"
-      aria-label="Primary"
-      data-view="student teacher admin"
-    >
-      <ul>
-        <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
-        <li data-view="admin"><a href="#admin-classes"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classes</span></a></li>
-        <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span><b class="nav-count" id="nav-reset-count" aria-hidden="true" hidden></b><i class="sr-only" id="nav-reset-count-text"></i></a></li>
-        <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
-        <li data-view="admin"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
-        <li data-view="admin"><a href="#admin-settings"><svg class="icon" aria-hidden="true"><use href="#i-settings" /></svg><span>Settings</span></a></li>
-        <li data-view="admin" class="nav-desktop-only"><a href="#system-checks"><svg class="icon" aria-hidden="true"><use href="#i-check-circle" /></svg><span>System checks</span></a></li>
-        <li data-view="teacher"><a href="#teacher-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a></li>
-        <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classroom</span></a></li>
-        <li data-view="student">
-          <a href="#dashboard" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Today</span></a>
-        </li>
-        <li data-view="student"><a href="#student-classroom"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classroom</span></a></li>
-        <li data-view="student" class="nav-group-label" aria-hidden="true">My tools</li>
-        <li data-view="teacher"><a href="#teacher-students"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Students</span></a></li>
-        <li data-view="teacher"><a href="#teacher-submissions"><svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg><span>Submissions</span></a></li>
-        <li data-view="teacher" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
-        <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>My tasks</span></a></li>
-        <li data-view="student"><a href="#schedules"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg><span>Schedules</span></a></li>
-        <li data-view="student"><a href="#notes"><svg class="icon" aria-hidden="true"><use href="#i-note" /></svg><span>Notes</span></a></li>
-        <li data-view="student" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
-      </ul>
-    </nav>
 
     <main id="app" data-view="student teacher admin">
       <section
@@ -876,98 +885,26 @@ function asset(string $path): string
         aria-labelledby="teacher-dashboard-title"
         hidden
       >
-        <header class="page-head th-page-head">
-          <div>
-            <p class="th-eyebrow" id="th-today-date">Teacher Workspace</p>
+        <header class="tt-head">
+          <div class="tt-head-main">
             <h2 id="teacher-dashboard-title">Today</h2>
-            <p class="page-sub">What your classes need from you. Deadlines close and missing work is marked automatically.</p>
+            <p class="tt-sum" id="tt-sum" aria-live="polite"></p>
           </div>
-          <div class="th-quick-actions">
-            <button type="button" class="btn" data-th-nav="teacher-classroom">
-              <svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg>
-              <span>Classrooms</span>
-            </button>
-            <button type="button" class="btn btn-primary" data-th-nav="teacher-submissions">
-              <svg class="icon" aria-hidden="true"><use href="#i-inbox" /></svg>
-              <span>Review submissions</span>
-            </button>
-          </div>
+          <p class="tt-date" id="th-today-date"></p>
         </header>
 
         <div class="announcements" aria-label="Announcements"></div>
 
-        <!-- KPI strip populated by teacher_home.js -->
-        <div class="th-stats" id="th-stats" aria-live="polite">
-          <article class="stat-card th-stat" data-stat="grading">
-            <div class="th-stat-top">
-              <span class="stat-icon th-icon--info" aria-hidden="true"><svg class="icon"><use href="#i-inbox" /></svg></span>
-              <h3>Needs grading</h3>
-            </div>
-            <strong id="th-stat-grading">—</strong>
-            <small class="stat-sub" id="th-stat-grading-sub">Turned-in work waiting</small>
-          </article>
-
-          <article class="stat-card th-stat" data-stat="risk">
-            <div class="th-stat-top">
-              <span class="stat-icon th-icon--danger" aria-hidden="true"><svg class="icon"><use href="#i-alert" /></svg></span>
-              <h3>Students at risk</h3>
-            </div>
-            <strong id="th-stat-risk">—</strong>
-            <small class="stat-sub">2+ missing or &lt; 75% avg</small>
-          </article>
-
-          <article class="stat-card th-stat" data-stat="upcoming">
-            <div class="th-stat-top">
-              <span class="stat-icon th-icon--warning" aria-hidden="true"><svg class="icon"><use href="#i-clock" /></svg></span>
-              <h3>Open deadlines</h3>
-            </div>
-            <strong id="th-stat-upcoming">—</strong>
-            <small class="stat-sub">Active assignments</small>
-          </article>
-
-          <article class="stat-card th-stat" data-stat="classes">
-            <div class="th-stat-top">
-              <span class="stat-icon" aria-hidden="true"><svg class="icon"><use href="#i-grid" /></svg></span>
-              <h3>Active classes</h3>
-            </div>
-            <strong id="th-stat-classes">—</strong>
-            <small class="stat-sub">Assigned to you</small>
-          </article>
-        </div>
-
-        <div class="th-grid" id="teacher-home" aria-busy="true">
-          <section class="content-card th-card" aria-labelledby="th-grading-title">
-            <div class="th-card-head">
-              <div>
-                <h3 id="th-grading-title">Needs grading <span class="th-count" id="th-grading-count"></span></h3>
-                <p class="section-note">Work students turned in, oldest first.</p>
-              </div>
-              <button type="button" class="btn tc-btn-sm" data-th-nav="teacher-submissions">View all</button>
-            </div>
-            <div id="th-grading"></div>
-          </section>
-
-          <section class="content-card th-card" aria-labelledby="th-risk-title">
-            <div class="th-card-head">
-              <div>
-                <h3 id="th-risk-title">Students at risk <span class="th-count th-count--danger" id="th-risk-count"></span></h3>
-                <p class="section-note">Flagged by the rules: 2 or more missing, or an average below 75%.</p>
-              </div>
-              <button type="button" class="btn tc-btn-sm" data-th-nav="teacher-students">Roster</button>
-            </div>
-            <div id="th-risk"></div>
-          </section>
-
-          <section class="content-card th-card th-card--wide" aria-labelledby="th-upcoming-title">
-            <div class="th-card-head">
-              <div>
-                <h3 id="th-upcoming-title">Upcoming deadlines</h3>
-                <p class="section-note">When a deadline passes, anyone who hasn't turned work in is marked Missing.</p>
-              </div>
-              <button type="button" class="btn tc-btn-sm" data-th-nav="teacher-classroom">Manage classes</button>
-            </div>
-            <div id="th-upcoming"></div>
-          </section>
+        <!-- populated by teacher_home.js -->
+        <div class="tt-grid" id="teacher-home" aria-busy="true">
+          <div class="tt-col tt-col--main">
+            <section class="tt-panel tt-panel--grading" id="tt-grading" aria-labelledby="tt-grading-title"></section>
+            <section class="tt-panel tt-panel--week" id="tt-week" aria-labelledby="tt-week-title"></section>
+          </div>
+          <div class="tt-col tt-col--side">
+            <section class="tt-panel tt-focus" id="tt-focus" aria-label="Next deadline"></section>
+            <section class="tt-panel tt-panel--risk" id="tt-risk" aria-labelledby="tt-risk-title"></section>
+          </div>
         </div>
       </section>
       <section id="teacher-students" data-view="teacher" hidden>
@@ -988,33 +925,16 @@ function asset(string $path): string
           </div>
         </div>
       </section>
-      <section id="teacher-submissions" data-view="teacher" hidden>
-        <h2>Submission Review</h2>
-        <div class="content-card">
-          <div class="table-wrapper">
-            <table class="stack-sm">
-              <thead>
-                <tr>
-                  <th>Student</th>
-                  <th>Class</th>
-                  <th>Assignment</th>
-                  <th>Submitted</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="teacher-submission-rows"></tbody>
-            </table>
-          </div>
-          <div id="teacher-submissions-pagination" class="users-pagination" aria-label="Submission pages"></div>
-        </div>
+      <section id="teacher-submissions" data-view="teacher" aria-labelledby="teacher-grading-title" hidden>
+        <!-- drawn by teacher_grading.js: the list of work to grade, and the grader that opens over the page -->
+        <div id="teacher-grading"></div>
       </section>
       <section id="teacher-feedback" data-view="teacher" hidden>
         <h2>Feedback &amp; Grades</h2>
         <div class="content-card">
           <p class="section-note">
             Scores and feedback you've given. To grade work or change a grade, open
-            <a href="#teacher-submissions" data-go="teacher-submissions">Submissions</a>.
+            <a href="#teacher-submissions" data-go="teacher-submissions">Grading</a>.
           </p>
           <div class="table-wrapper">
             <table class="stack-sm">
@@ -1078,20 +998,21 @@ function asset(string $path): string
 
         <div id="tc-detail-view" hidden>
           <nav class="tc-breadcrumb" aria-label="Breadcrumb">
-            <button type="button" class="tc-back" data-tc-back>
-              <svg class="icon" aria-hidden="true"><use href="#i-arrow-left" /></svg>All classes
-            </button>
+            <button type="button" class="tc-back" data-tc-back>All classes</button>
             <span class="tc-crumb-sep" aria-hidden="true">/</span>
             <span id="tc-crumb-current" aria-current="page"></span>
           </nav>
 
-          <header id="tc-banner" class="tc-banner"></header>
+          <header id="tc-banner" class="tc-head"></header>
 
-          <div class="log-tabs tc-tabs" role="tablist" aria-label="Class sections">
-            <button type="button" role="tab" id="tc-tab-stream" aria-controls="tc-panel-stream" aria-selected="true" data-tc-tab="stream">Stream</button>
-            <button type="button" role="tab" id="tc-tab-classwork" aria-controls="tc-panel-classwork" aria-selected="false" tabindex="-1" data-tc-tab="classwork">Classwork <span class="tc-tab-count" id="tc-count-classwork"></span></button>
-            <button type="button" role="tab" id="tc-tab-people" aria-controls="tc-panel-people" aria-selected="false" tabindex="-1" data-tc-tab="people">People <span class="tc-tab-count" id="tc-count-people"></span></button>
-            <button type="button" role="tab" id="tc-tab-gradebook" aria-controls="tc-panel-gradebook" aria-selected="false" tabindex="-1" data-tc-tab="gradebook">Gradebook <span class="tc-tab-count tc-tab-count--danger" id="tc-count-gradebook"></span></button>
+          <div class="tc-tabbar">
+            <div class="tc-tabs" role="tablist" aria-label="Class sections">
+              <button type="button" role="tab" id="tc-tab-stream" aria-controls="tc-panel-stream" aria-selected="true" data-tc-tab="stream">Stream</button>
+              <button type="button" role="tab" id="tc-tab-classwork" aria-controls="tc-panel-classwork" aria-selected="false" tabindex="-1" data-tc-tab="classwork">Classwork <span class="tc-tab-count" id="tc-count-classwork"></span></button>
+              <button type="button" role="tab" id="tc-tab-people" aria-controls="tc-panel-people" aria-selected="false" tabindex="-1" data-tc-tab="people">People <span class="tc-tab-count" id="tc-count-people"></span></button>
+              <button type="button" role="tab" id="tc-tab-gradebook" aria-controls="tc-panel-gradebook" aria-selected="false" tabindex="-1" data-tc-tab="gradebook">Gradebook</button>
+            </div>
+            <button type="button" class="btn-primary tc-assign" id="tc-assign" data-tc-assign>+ Assign task</button>
           </div>
 
           <div id="tc-panel-stream" class="tc-panel" role="tabpanel" aria-labelledby="tc-tab-stream" tabindex="0"></div>
@@ -2293,6 +2214,7 @@ function asset(string $path): string
     <script src="<?= asset('js/teacher_classroom.js') ?>" defer></script>
     <script src="<?= asset('js/classroom_tasks.js') ?>" defer></script>
     <script src="<?= asset('js/teacher_home.js') ?>" defer></script>
+    <script src="<?= asset('js/teacher_grading.js') ?>" defer></script>
     <script src="<?= asset('js/student_home.js') ?>" defer></script>
     <script src="<?= asset('js/admin_classes.js') ?>" defer></script>
     <script src="<?= asset('js/pomodoro.js') ?>" defer></script>

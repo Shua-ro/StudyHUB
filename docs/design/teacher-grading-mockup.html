@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>StudyHub · Grading (mockup v3)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&family=Plus+Jakarta+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#f3f0e8;--panel:#fffdf8;--sub:#ebe7dc;--sub-2:#f8f5ee;--hover:#e6e1d5;--line:#e2ddd0;--line-2:#d4cdbd;
+  --ink:#1d211d;--ink-2:#5b615a;--ink-3:#80867e;
+  --brand:#0b7556;--on-brand:#fff;--brand-soft:#e3efe8;--amber:#9a5c06;--red:#b23a2a;
+  --code-bg:#fbf9f3;--code-ln:#b3ad9f;--kw:#8a3f72;--str:#0b7556;--fn:#3f5aa6;--cm:#8a8f87;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;--ui:"Plus Jakarta Sans",system-ui,sans-serif;--mono:"JetBrains Mono",Consolas,monospace;
+}
+[data-theme=dark]{
+  --canvas:#0d1311;--panel:#141c18;--sub:#111815;--sub-2:#18211d;--hover:#1a2420;--line:#222d27;--line-2:#324039;
+  --ink:#e8ede9;--ink-2:#a7b2ab;--ink-3:#7b867f;
+  --brand:#5cc79c;--on-brand:#052018;--brand-soft:#173326;--amber:#f2c45a;--red:#f08a78;
+  --code-bg:#0f1613;--code-ln:#4b5751;--kw:#d79bd0;--str:#8fd6b4;--fn:#9db2ec;--cm:#6f7a73;
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--ui);color:var(--ink);background:var(--canvas);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.screen{display:none}.screen.on{display:block}
+.btn{border:1px solid var(--line-2);background:var(--panel);border-radius:8px;padding:8px 14px;font-weight:600;font-size:13px;white-space:nowrap}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn.ghost{border-color:transparent;background:none;color:var(--ink-2)}
+.btn.ghost:hover{background:var(--hover);color:var(--ink)}
+.av{width:28px;height:28px;border-radius:50%;background:var(--sub-2);color:var(--ink-2);display:inline-grid;place-items:center;font-size:11px;font-weight:600;border:1px solid var(--line);flex:none}
+kbd{font:600 11px var(--ui);border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--ink-2)}
+
+/* ---------- screen 1: assignments to grade (inside the app frame) ---------- */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{padding:22px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.brand{font-family:var(--display);font-weight:600;font-size:19px;padding:0 10px 20px}
+.nav{padding:8px 12px;border-radius:8px;color:var(--ink-2);font-weight:500;display:flex}
+.nav .n{margin-left:auto;font-size:12px;color:var(--ink-3)}
+.nav.on{background:#0a3d2e;color:#f3f7f4}[data-theme=dark] .nav.on{background:#1d4d3c}.nav.on .n{color:inherit}
+.label{font-size:13px;font-weight:600;color:var(--ink-2);padding:18px 12px 4px}
+.main{padding:30px 40px;max-width:1080px}
+h1{font-family:var(--display);font-weight:500;font-size:34px;letter-spacing:-.02em;line-height:1.1}
+.sum{color:var(--ink-2);margin-top:6px;font-size:15px}.sum b{color:var(--ink);font-weight:600}
+.cls{margin-top:34px}
+.cls-h{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px}
+.cls-h h2{font-family:var(--display);font-weight:500;font-size:19px}
+.cls-h span{color:var(--ink-3);font-size:13px}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) 220px 150px 132px;gap:24px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
+.arow b{font-weight:600;font-size:15px;display:block}
+.arow small{color:var(--ink-3);font-size:12.5px}
+.arow .late{color:var(--amber)}
+.pg small{display:flex;justify-content:space-between;margin-bottom:6px;color:var(--ink-2)}
+.bar{height:5px;border-radius:3px;background:var(--line);display:flex;overflow:hidden}.bar i{background:var(--brand)}.bar u{background:var(--ink-3);opacity:.45}
+.stack{display:flex;align-items:center}.stack .av{margin-left:-7px;border:2px solid var(--canvas)}.stack .av:first-child{margin-left:0}
+.stack em{font-style:normal;color:var(--ink-3);font-size:12.5px;margin-left:8px}
+.arow.done{opacity:.72}
+
+/* ---------- screen 2: the grader (focus mode, no app sidebar) ---------- */
+.gtop{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--canvas)}
+.gtop .ttl{display:flex;align-items:center;gap:12px;min-width:0}
+.gtop .ttl b{font-weight:600}.gtop .ttl span{color:var(--ink-3);font-size:13px;white-space:nowrap}
+.switch{display:flex;align-items:center;gap:6px}
+.who{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:5px 12px 5px 6px;background:var(--panel);min-width:230px}
+.who b{font-weight:600}.who small{color:var(--ink-3);margin-left:auto;font-size:12.5px}
+.ib{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;color:var(--ink-2);font-size:16px}
+.ib:hover{background:var(--hover)}
+.gprog{justify-self:end;display:flex;align-items:center;gap:10px;color:var(--ink-2);font-size:13px}
+.gprog .bar{width:120px}
+.gbody{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 57px)}
+/* the work: the hero */
+.viewer{display:flex;flex-direction:column;min-width:0;padding:18px 20px 20px}
+.ftabs{display:flex;gap:4px;align-items:center;margin-bottom:10px}
+.ftab{border:1px solid transparent;background:none;border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px;color:var(--ink-2);display:flex;gap:7px;align-items:center}
+.ftab.on{background:var(--panel);border-color:var(--line);color:var(--ink)}
+.ftab small{font-weight:500;color:var(--ink-3)}
+.ftabs .open{margin-left:auto}
+.doc{flex:1;min-height:0;overflow:auto;background:var(--code-bg);border:1px solid var(--line);border-radius:12px}
+pre{font-family:var(--mono);font-size:13px;line-height:1.75;padding:16px 0;counter-reset:l}
+pre span.l{display:block;padding:0 20px 0 0}
+pre span.l::before{counter-increment:l;content:counter(l);display:inline-block;width:48px;padding-right:16px;text-align:right;color:var(--code-ln)}
+.k{color:var(--kw)}.s{color:var(--str)}.f{color:var(--fn)}.c{color:var(--cm);font-style:italic}
+.linkcard{margin:24px;max-width:560px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+.linkcard .shot{height:180px;background:repeating-linear-gradient(135deg,var(--sub-2) 0 12px,var(--sub) 12px 24px);display:grid;place-items:center;color:var(--ink-3);font-size:13px}
+.linkcard div.t{padding:14px 16px}.linkcard b{display:block}.linkcard small{color:var(--ink-3)}
+/* the rail */
+.rail{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.rail-in{padding:20px 22px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:20px}
+.meta div{display:flex;justify-content:space-between;padding:6px 0;font-size:13px;color:var(--ink-2)}
+.meta b{color:var(--ink);font-weight:600}.meta .warn b{color:var(--amber)}
+.h3{font-size:12.5px;font-weight:600;color:var(--ink-3);margin-bottom:6px;display:block}
+.sbox{display:flex;align-items:baseline;gap:6px;border:1px solid var(--line-2);border-radius:10px;padding:4px 14px;background:var(--canvas)}
+.sbox input{width:100%;border:0;background:none;outline:none;font-family:var(--display);font-size:34px;font-weight:500;letter-spacing:-.02em}
+.sbox span{color:var(--ink-3);white-space:nowrap}
+.sbox:focus-within,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.final{margin-top:6px;font-size:13px;color:var(--ink-2);min-height:20px}.final b{color:var(--ink)}
+textarea{width:100%;min-height:110px;resize:vertical;border:1px solid var(--line-2);border-radius:10px;background:var(--canvas);padding:10px 12px;outline:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{border:1px solid var(--line);background:none;border-radius:8px;padding:3px 9px;font-size:12px;color:var(--ink-2)}
+.chips button:hover{color:var(--ink);background:var(--hover)}
+.hist div{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+.rail-foot{border-top:1px solid var(--line);padding:14px 22px;display:flex;flex-direction:column;gap:8px}
+.rail-foot .btn{width:100%;padding:11px 16px;font-size:14px}
+.rail-foot p{text-align:center;color:var(--ink-3);font-size:12px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:22px}
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--sub);border:1px solid var(--line)}
+.seg button{border:0;background:none;border-radius:8px;padding:5px 12px;font-weight:600;font-size:13px;color:var(--ink-2)}
+.seg button.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+#cf,#q{border:1px solid var(--line-2);border-radius:8px;background:var(--panel);padding:7px 10px;font-size:13px;outline:none}
+#q{width:240px}#cf:focus,#q:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.tag{font-size:12px;color:var(--ink-3);font-weight:500}
+.quiet{margin-top:30px;color:var(--ink-3);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+.quiet button{border:0;background:none;color:var(--ink-2);font-weight:600;padding:0;margin-left:6px;text-decoration:underline}
+.nextcard{margin:60px auto;max-width:460px;text-align:center;padding:30px}
+.nextcard h2{font-family:var(--display);font-weight:500;font-size:26px}
+.nextcard p{color:var(--ink-2);margin:6px 0 20px}
+.nextcard .box{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px;text-align:left;display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.nextcard .box div{flex:1}.nextcard .box small{display:block;color:var(--ink-3)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--canvas);padding:9px 16px;border-radius:8px;font-weight:600;opacity:0;transition:opacity .15s;pointer-events:none}.toast.on{opacity:1}
+.toggle{position:fixed;left:16px;bottom:16px}
+</style>
+</head>
+<body>
+
+<!-- ================= SCREEN 1 ================= -->
+<div class="screen on" id="s-list">
+ <div class="app">
+  <aside class="side">
+    <div class="brand">StudyHub</div>
+    <div class="nav">Today</div>
+    <div class="nav on">Grading<span class="n" id="nav-total"></span></div>
+    <div class="nav">Students</div>
+    <div class="nav">Files</div>
+    <div class="label">Needs grading</div>
+    <div id="side-classes"></div>
+    <div class="nav">All classes<span class="n">10</span></div>
+  </aside>
+  <main class="main">
+    <h1>Grading</h1>
+    <p class="sum" id="sum"></p>
+    <div class="tools">
+      <div class="seg" id="view"><button class="on" data-v="class">By class</button><button data-v="oldest">Oldest first</button></div>
+      <select id="cf" aria-label="Class"><option value="">All classes · 10</option></select>
+      <input id="q" type="search" placeholder="Search assignments or students" aria-label="Search">
+      <div class="seg" id="state" style="margin-left:auto"><button class="on" data-s="todo">To grade</button><button data-s="done">Graded</button></div>
+    </div>
+    <div id="list"></div>
+  </main>
+ </div>
+</div>
+
+<!-- ================= SCREEN 2 ================= -->
+<div class="screen" id="s-grade">
+  <header class="gtop">
+    <div class="ttl"><button class="btn ghost" onclick="back()">← Grading</button><b id="gt-task"></b><span id="gt-rule"></span></div>
+    <div class="switch"><button class="ib" id="prev" aria-label="Previous student">‹</button><div class="who"><span class="av" id="gt-av"></span><b id="gt-name"></b><small id="gt-pos"></small></div><button class="ib" id="next" aria-label="Next student">›</button></div>
+    <div class="gprog"><span id="gt-done"></span><div class="bar"><i id="gt-bar"></i></div></div>
+  </header>
+  <div class="gbody">
+    <section class="viewer">
+      <div class="ftabs" id="ftabs"></div>
+      <div class="doc" id="doc"></div>
+    </section>
+    <aside class="rail">
+      <div class="rail-in">
+        <div class="meta" id="meta"></div>
+        <div><label class="h3" for="score">Score</label><div class="sbox"><input id="score" inputmode="decimal" autocomplete="off" placeholder="—"><span>/ 100</span></div><div class="final" id="final"></div></div>
+        <div><label class="h3" for="fb">Feedback</label><textarea id="fb" placeholder="What worked, what to fix next time"></textarea>
+          <div class="chips"><button>Clean structure</button><button>Check the console</button><button>Add comments</button><button>Nice work</button></div></div>
+        <div class="hist"><span class="h3">Earlier in this class</span><div><span>Lab 1</span><span>88</span></div><div><span>Lab 2</span><span>85</span></div><div><span>Standing</span><span>86.5%</span></div></div>
+      </div>
+      <div class="rail-foot"><button class="btn pri" id="ret">Return and next</button><p><kbd>Ctrl</kbd> <kbd>Enter</kbd> return · <kbd>J</kbd> <kbd>K</kbd> switch student</p></div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<button class="btn toggle" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Toggle theme</button>
+<script>
+var CODE='<span class="l"><span class="c">// Lab 3: dark mode toggle</span></span><span class="l"><span class="k">const</span> toggle = document.<span class="f">querySelector</span>(<span class="s">"#theme-toggle"</span>);</span><span class="l"><span class="k">const</span> saved = localStorage.<span class="f">getItem</span>(<span class="s">"theme"</span>);</span><span class="l"></span><span class="l"><span class="k">if</span> (saved) {</span><span class="l">  document.documentElement.dataset.theme = saved;</span><span class="l">}</span><span class="l"></span><span class="l">toggle.<span class="f">addEventListener</span>(<span class="s">"click"</span>, () =&gt; {</span><span class="l">  <span class="k">const</span> next = document.documentElement.dataset.theme === <span class="s">"dark"</span> ? <span class="s">"light"</span> : <span class="s">"dark"</span>;</span><span class="l">  document.documentElement.dataset.theme = next;</span><span class="l">  localStorage.<span class="f">setItem</span>(<span class="s">"theme"</span>, next);</span><span class="l">  toggle.<span class="f">setAttribute</span>(<span class="s">"aria-pressed"</span>, next === <span class="s">"dark"</span>);</span><span class="l">});</span>';
+var CSS='<span class="l"><span class="c">/* Lab 2: two-column profile */</span></span><span class="l"><span class="f">.profile</span> {</span><span class="l">  display: <span class="s">flex</span>;</span><span class="l">  gap: <span class="s">24px</span>;</span><span class="l">  flex-wrap: <span class="s">wrap</span>;</span><span class="l">}</span><span class="l"></span><span class="l"><span class="f">.profile header</span> {</span><span class="l">  display: <span class="s">grid</span>;</span><span class="l">  grid-template-columns: <span class="s">auto 1fr</span>;</span><span class="l">}</span>';
+var S=[
+ {task:"Lab 2 · CSS layout with flexbox",rule:"Closed Dec 12 · −10%/day",tot:5,graded:4,n:"Eli Navarro",i:"EN",at:"Dec 14, 8:51 pm",late:2,files:[["layout.css","css"],["Link","link"]],note:"I used grid for the header since flex wrapped badly on phones."},
+ {task:"Lab 3 · JavaScript basics",rule:"Closed today · −10%/day",tot:5,graded:0,n:"Alex Santos",i:"AS",at:"Today, 9:01 am",late:0,files:[["dark-toggle.js","js"],["Link","link"]],note:""},
+ {task:"Lab 3 · JavaScript basics",rule:"Closed today · −10%/day",tot:5,graded:0,n:"Bea Lim",i:"BL",at:"Today, 9:01 am",late:0,files:[["dark-toggle.js","js"]],note:"Saved the choice in localStorage so it sticks."},
+ {task:"Quiz 1 · HTML forms",rule:"Open until Fri · no late work",tot:5,graded:0,n:"Alex Santos",i:"AS",at:"Tue, 3:12 pm",late:0,files:[["Link","link"]],note:""}
+],cur=0,file=0,$=function(id){return document.getElementById(id)};
+function same(){return S.filter(function(x){return x.task===S[cur].task})}
+function go(ix){cur=ix;file=0;document.getElementById('s-list').classList.remove('on');document.getElementById('s-grade').classList.add('on');render();}
+function back(){document.getElementById('s-grade').classList.remove('on');document.getElementById('s-list').classList.add('on');}
+function render(){
+ document.querySelector('.rail').style.display='';document.querySelector('.switch').style.visibility='';document.querySelector('.gbody').style.gridTemplateColumns='';
+ var s=S[cur],g=same(),pos=g.indexOf(s)+1;
+ $('gt-task').textContent=s.task;$('gt-rule').textContent=s.rule;
+ $('gt-av').textContent=s.i;$('gt-name').textContent=s.n;$('gt-pos').textContent=pos+" of "+g.length+" waiting";
+ $('gt-done').textContent=s.graded+" of "+s.tot+" graded";$('gt-bar').style.width=(s.graded/s.tot*100)+"%";
+ $('ftabs').innerHTML=s.files.map(function(f,ix){return '<button class="ftab'+(ix===file?' on':'')+'" data-f="'+ix+'">'+f[0]+(f[1]==='link'?' <small>github.com</small>':'')+'</button>'}).join('')+'<button class="btn ghost open">Open in new tab ↗</button>';
+ var f=s.files[file];
+ $('doc').innerHTML=f[1]==='link'?'<div class="linkcard"><div class="shot">Page preview</div><div class="t"><b>github.com/demo-'+s.n.split(" ")[0].toLowerCase()+'/web-systems</b><small>Repository link · opens in a new tab</small></div></div>':'<pre>'+(f[1]==='css'?CSS:CODE)+'</pre>';
+ $('meta').innerHTML='<div><span>Turned in</span><b>'+s.at+'</b></div>'+(s.late?'<div class="warn"><span>Late</span><b>'+s.late+' days · −'+(s.late*10)+'%</b></div>':'<div><span>Timing</span><b>On time</b></div>')+(s.note?'<p style="margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--sub-2);color:var(--ink-2);font-size:13px">"'+s.note+'"</p>':'');
+ $('score').value="";$('fb').value="";fin();
+}
+function fin(){var s=S[cur],v=parseFloat($('score').value),el=$('final');
+ if(isNaN(v)){el.textContent=s.late?'−'+(s.late*10)+'% late penalty applies':'';return;}
+ el.innerHTML=s.late?'Final <b>'+Math.round(v*(1-s.late*.1))+'</b> after −'+(s.late*10)+'% late':'Final <b>'+v+'</b>';}
+$('ftabs').addEventListener('click',function(e){var b=e.target.closest('.ftab');if(b){file=+b.dataset.f;render();}});
+$('score').addEventListener('input',fin);
+document.querySelectorAll('.chips button').forEach(function(c){c.onclick=function(){var t=$('fb');t.value=(t.value?t.value+' ':'')+c.textContent+'.';t.focus();}});
+function move(d){var g=same(),i=g.indexOf(S[cur]);if(g.length<2)return;cur=S.indexOf(g[(i+d+g.length)%g.length]);file=0;render();}
+$('prev').onclick=function(){move(-1)};$('next').onclick=function(){move(1)};
+document.addEventListener('keydown',function(e){if(!$('s-grade').classList.contains('on'))return;if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'){if((e.metaKey||e.ctrlKey)&&e.key==='Enter')ret();return;}if(e.key==='j')move(1);if(e.key==='k')move(-1);});
+function ret(){if(!$('score').value){$('score').focus();return;}var s=S[cur];s.graded++;var t=$('toast');t.textContent='Returned to '+s.n;t.classList.add('on');setTimeout(function(){t.classList.remove('on')},1600);
+ var g=same();if(g.length>1){move(1);S.splice(S.indexOf(s),1);cur=Math.min(cur,S.length-1);render();}else{showNext(s.task);}}
+$('ret').onclick=ret;
+var CL=[
+ ["Web Systems and Technologies","BSIT 3-A",[["Lab 3 · JavaScript basics","Closed today · −10%/day",2,0,5,0,["AS","BL"],1],["Lab 2 · CSS layout with flexbox","Eli's is 2 days late · −20%",1,4,5,3,["EN"],0],["Quiz 1 · HTML forms","Open until Fri · no late work",1,0,5,1,["AS"],3],["Lab 1 · HTML page structure","Closed Dec 5",0,5,5,9,[],-1]]],
+ ["Data Structures","BSCS 2-B",[["Problem set 3","Closed yesterday · no late work",6,12,40,1,["JR","MK","LT"],1]]],
+ ["Database Systems","BSIT 2-A",[["ERD project","Closed Dec 10 · −5%/day",9,29,38,5,["AN","PG","RS"],1],["Quiz 4 · Normalization","Closed today",14,24,38,0,["CB","DM","EF"],1]]],
+ ["Networking 1","BSIT 2-B",[["Packet Tracer lab 5","Closed Dec 13 · −10%/day",3,33,36,2,["GH","IJ"],1]]],
+ ["Programming 2","BSCS 1-A",[["Exercise 8 · Recursion","Closed today",21,0,42,0,["KL","MN","OP"],1]]],
+ ["Discrete Math","BSCS 1-B",[["Problem set 6","Closed Dec 11",0,40,40,4,[],-1]]],
+ ["Web Systems and Technologies","BSIT 3-B",[]],
+ ["Human Computer Interaction","BSIT 3-C",[]],
+ ["Capstone 1","BSIT 4-A",[]],
+ ["Technical Writing","BSIT 4-B",[]]
+];
+var view="class",st="todo",cf="",q="";
+function rowHtml(c,a,showClass,first){
+ var waiting=a[2],graded=a[3],tot=a[4];
+ var btn=st==="done"?'<button class="btn ghost">Review grades</button>':'<button class="btn'+(first?' pri':'')+'" onclick="go('+a[7]+')">'+(first?'Start grading':'Grade '+waiting)+'</button>';
+ return '<div class="arow"><div><b>'+a[0]+'</b><small>'+(showClass?'<span class="tag">'+c[0]+' · '+c[1]+'</span> · ':'')+a[1]+'</small></div>'+
+  '<div class="stack">'+a[6].map(function(i){return '<span class="av">'+i+'</span>'}).join('')+'<em>'+(waiting?waiting+' waiting':'All graded')+'</em></div>'+
+  '<div class="pg"><small><span>'+graded+' of '+tot+' graded</span></small><div class="bar"><i style="width:'+(graded/tot*100)+'%"></i><u style="width:'+(waiting/tot*100)+'%"></u></div></div>'+btn+'</div>';
+}
+function match(c,a){if(cf!==""&&CL.indexOf(c)!==+cf)return false;if(q&&(c[0]+" "+a[0]).toLowerCase().indexOf(q)<0)return false;return st==="todo"?a[2]>0:a[2]===0;}
+function renderList(){
+ var total=0,asg=0,html="",first=true,idle=[];
+ CL.forEach(function(c){c[2].forEach(function(a){if(a[2]){total+=a[2];asg++;}})});
+ document.getElementById('nav-total').textContent=total;
+ document.getElementById('sum').innerHTML='<b>'+total+' submissions</b> waiting in '+asg+' assignments across '+CL.filter(function(c){return c[2].some(function(a){return a[2]})}).length+' classes. Oldest: ERD project in Database Systems, 5 days.';
+ document.getElementById('side-classes').innerHTML=CL.filter(function(c){return c[2].some(function(a){return a[2]})}).map(function(c){var n=c[2].reduce(function(t,a){return t+a[2]},0);return '<div class="nav">'+c[0].replace(" and Technologies","").replace("Human Computer Interaction","HCI")+'<span class="n">'+n+'</span></div>'}).join('');
+ if(view==="oldest"){
+  var rows=[];CL.forEach(function(c){c[2].forEach(function(a){if(match(c,a))rows.push([c,a])})});
+  rows.sort(function(x,y){return y[1][5]-x[1][5]});
+  html='<section class="cls">'+rows.map(function(r){var h=rowHtml(r[0],r[1],true,first);first=false;return h}).join('')+'</section>';
+ }else{
+  var order=CL.slice().sort(function(x,y){var mx=Math.max.apply(null,x[2].filter(function(a){return a[2]}).map(function(a){return a[5]}).concat(-1)),my=Math.max.apply(null,y[2].filter(function(a){return a[2]}).map(function(a){return a[5]}).concat(-1));return my-mx});
+  order.forEach(function(c){var rows=c[2].filter(function(a){return match(c,a)});
+   if(!rows.length){if(cf===""&&!q)idle.push(c[0]);return;}
+   rows.sort(function(x,y){return y[5]-x[5]});
+   html+='<section class="cls"><div class="cls-h"><h2>'+c[0]+'</h2><span>'+c[1]+'</span></div>'+rows.map(function(a){var h=rowHtml(c,a,false,first);first=false;return h}).join('')+'</section>';});
+ }
+ if(!html)html='<p class="quiet" style="border:0">'+(st==="todo"?"Nothing waiting here.":"Nothing graded yet.")+'</p>';
+ if(idle.length&&st==="todo")html+='<p class="quiet">'+idle.length+' classes have nothing to grade right now.<button onclick="this.parentNode.textContent=\''+idle.join(' · ').replace(/'/g,"")+'\'">Show</button></p>';
+ document.getElementById('list').innerHTML=html;
+}
+CL.forEach(function(c,ix){var o=document.createElement('option');o.value=ix;o.textContent=c[0]+' · '+c[1];document.getElementById('cf').appendChild(o)});
+document.getElementById('view').onclick=function(e){var b=e.target.closest('button');if(!b)return;view=b.dataset.v;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b)});renderList();};
+document.getElementById('state').onclick=function(e){var b=e.target.closest('button');if(!b)return;st=b.dataset.s;this.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b)});renderList();};
+document.getElementById('cf').onchange=function(){cf=this.value;renderList();};
+document.getElementById('q').oninput=function(){q=this.value.trim().toLowerCase();renderList();};
+renderList();
+function showNext(done){
+ document.getElementById('doc').innerHTML='<div class="nextcard"><h2>'+done+' is done</h2><p>Every submission for it is graded and returned.</p><div class="box"><span class="av">DB</span><div><b>ERD project</b><small>Database Systems · 9 waiting · oldest 5 days</small></div></div><button class="btn pri" style="width:100%" onclick="back()">Grade next assignment</button><button class="btn ghost" style="width:100%;margin-top:6px" onclick="back()">Back to Grading</button></div>';
+ document.getElementById('ftabs').innerHTML='';
+ document.querySelector('.rail').style.display='none';document.querySelector('.switch').style.visibility='hidden';document.getElementById('gt-done').textContent='5 of 5 graded';document.getElementById('gt-bar').style.width='100%';document.querySelector('.gbody').style.gridTemplateColumns='1fr';
+}
+
+</script>
+</body>
+</html>

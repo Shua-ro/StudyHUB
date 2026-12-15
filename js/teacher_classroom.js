@@ -1,6 +1,6 @@
 // teacher classroom page, two views inside #teacher-classroom:
 //   class list - search + cards + create class
-//   one class  - code banner + Stream / Classwork / People / Gradebook tabs
+//   one class  - header with the class code + Stream / Classwork / People / Gradebook tabs
 // classes are set up by an admin; the teacher runs them. deadlines, Missing, late penalties and
 // at-risk flags are decided on the server (includes/assignment_rules.php), this page only shows them
 // grading lives on the Submissions page (classroom_tasks.js), the Review buttons jump there
@@ -23,6 +23,9 @@
     query: "",
     openClassId: null,
     tab: "stream",
+    gb: null,           // api/gradebook.php?view=class for the open class: feeds the figures, progress, roster
+    gbFilter: "all",    // all | risk | missing
+    preselected: false, // another page asked for this class, so the next visit keeps it open
     searchTimer: null,
     searchSeq: 0
   };
@@ -49,8 +52,12 @@
   }
 
   function initials(name) {
-    var parts = String(name || "?").trim().split(/\s+/);
-    return ((parts[0] || "?")[0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+    // "Alex Santos (Demo)" -> AS: skip parenthesized parts and anything that isn't a letter
+    var parts = String(name || "").replace(/\(.*?\)/g, " ").split(/\s+/)
+      .map(function (w) { return w.replace(/[^\p{L}]/gu, ""); })
+      .filter(Boolean);
+    if (!parts.length) return "?";
+    return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
   }
 
   function plural(n, word, many) {
@@ -70,32 +77,51 @@
     return dueAt ? new Date(String(dueAt).replace(" ", "T")) : null;
   }
 
-  // "Dec 18, 5:00 PM"
-  function dueText(dueAt) {
-    var d = dueDate(dueAt);
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  // "9:36 am"
+  function clock(d) {
+    return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+      .replace(/\s*([AP])M/i, function (m, x) { return " " + x.toLowerCase() + "m"; });
+  }
+
+  // "Dec 5"
+  function shortDate(d) {
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  // "Fri, Dec 18"
+  function longDate(d) {
+    return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  }
+
+  // "2 hours ago", "yesterday", "3 days ago", "Dec 5"
+  function agoText(value) {
+    var d = dueDate(value);
     if (!d || isNaN(d)) return "";
-    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " +
-      d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    var mins = Math.floor((Date.now() - d) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return plural(mins, "minute") + " ago";
+    if (mins < 60 * 24 && sameDay(d, new Date())) return plural(Math.floor(mins / 60), "hour") + " ago";
+    var days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+    if (days <= 0) return plural(Math.max(1, Math.floor(mins / 60)), "hour") + " ago";
+    if (days === 1) return "yesterday";
+    if (days < 7) return days + " days ago";
+    return shortDate(d);
+  }
+
+  // for "turned in ...": today / yesterday / 3 days ago
+  function sinceText(value) {
+    var d = dueDate(value);
+    if (!d || isNaN(d)) return "";
+    return sameDay(d, new Date()) ? "today" : agoText(value);
   }
 
   // for <input type="datetime-local">: "2026-12-18T17:00"
   function toLocalInput(dueAt) {
     return dueAt ? String(dueAt).replace(" ", "T").slice(0, 16) : "";
-  }
-
-  function policyText(t) {
-    if (t.late_policy === "reject") return "No late work";
-    if (t.late_policy === "accept") return "Late work accepted";
-    return "Late: −" + Number(t.late_penalty_pct || 0) + "%/day";
-  }
-
-  function duePill(t) {
-    if (!t.due_at) return '<span class="tc-pill">No due date</span>';
-    var d = dueDate(t.due_at);
-    var hours = (d - new Date()) / 3600000;
-    if (t.closed_at || hours < 0) return '<span class="tc-pill tc-pill--danger">Closed · ' + esc(dueText(t.due_at)) + "</span>";
-    if (hours <= 48) return '<span class="tc-pill tc-pill--warning">Due ' + esc(dueText(t.due_at)) + "</span>";
-    return '<span class="tc-pill">Due ' + esc(dueText(t.due_at)) + "</span>";
   }
 
   function points(value) {
@@ -250,6 +276,24 @@
     $("tc-detail-view").hidden = !open;
     if (open) renderDetail(open);
     else renderList();
+    syncNav();
+  }
+
+  // the sidebar: the open class is the selected link; the list view selects All classes
+  function syncNav() {
+    var nav = document.querySelector(".primary-nav");
+    var section = $("teacher-classroom");
+    if (!nav || !section) return;
+    var shown = !section.hidden;
+    var openId = shown && state.openClassId && !$("tc-detail-view").hidden ? String(state.openClassId) : null;
+    nav.querySelectorAll("#nav-classes a[data-class-id]").forEach(function (a) {
+      if (openId !== null && a.getAttribute("data-class-id") === openId) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    var all = nav.querySelector('a[href="#teacher-classroom"]');
+    if (!all) return;
+    if (shown && openId === null) all.setAttribute("aria-current", "page");
+    else all.removeAttribute("aria-current");
   }
 
   // rendering: class list
@@ -298,8 +342,8 @@
           '    <div><dt>To review</dt><dd class="' + (pending ? "tc-attention" : "") + '">' + pending + "</dd></div>" +
           "  </dl>" +
           '  <div class="tc-card-foot">' +
-          '    <span class="tc-code" title="Class code">' + esc(c.class_code) + "</span>" +
-          '    <span class="tc-card-go" aria-hidden="true">Open' + icon("arrow-right") + "</span>" +
+          '    <span class="tc-code" title="Class code">Code <code>' + esc(c.class_code) + "</code></span>" +
+          '    <span class="tc-card-go" aria-hidden="true">Open</span>' +
           "  </div>" +
           "</article>"
         );
@@ -309,33 +353,124 @@
 
   // rendering: one class
 
-  function renderDetail(c) {
-    $("tc-crumb-current").textContent = c.title;
+  // one neutral avatar for everyone (the Today page uses the same)
+  function avatar(name, extra) {
+    return '<span class="tt-av' + (extra ? " " + extra : "") + '" aria-hidden="true">' +
+      esc(initials(name)) + "</span>";
+  }
 
-    var meta = [c.subject, c.section, c.term].filter(Boolean).map(esc).join(" · ");
-    $("tc-banner").innerHTML =
-      '<div class="tc-banner-main">' +
-      (meta ? '<p class="tc-eyebrow">' + meta + "</p>" : "") +
-      '<h2 id="tc-class-title" tabindex="-1">' + esc(c.title) + "</h2>" +
-      '<div class="tc-code-row">' +
-      '  <span class="tc-code-label">Class code</span>' +
-      '  <span class="tc-code tc-code--lg">' + esc(c.class_code) + "</span>" +
-      '  <button type="button" class="btn tc-btn-sm" data-tc-copy="' + esc(c.class_code) + '">' + icon("copy") +
-      '<span>Copy</span></button>' +
-      "</div>" +
-      "</div>" +
-      '<div class="tc-banner-actions">' +
-      '  <button type="button" class="btn" data-tc-edit-class>' + icon("edit") + "Edit</button>" +
-      "</div>";
+  function fmt(n) {
+    n = Number(n);
+    return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  }
 
+  function requestsFor(classId) {
+    return state.requests.filter(function (r) { return String(r.classroom_id) === String(classId); });
+  }
+
+  // the gradebook of the open class, once it has loaded
+  function gbFor(classId) {
+    return state.gb && String(state.gb.class.id) === String(classId) ? state.gb : null;
+  }
+
+  // share of the work on closed assignments (turned in or missing) that came in on time
+  function onTimePct(gb) {
+    if (!gb) return null;
+    var closed = {};
+    gb.assignments.forEach(function (a) { if (a.closed) closed[a.task_id] = true; });
+    var total = 0;
+    var onTime = 0;
+    gb.students.forEach(function (s) {
+      Object.keys(s.work || {}).forEach(function (id) {
+        var w = s.work[id];
+        if (!closed[id] || !w) return;
+        if (w.status === "graded" || w.status === "submitted") {
+          total++;
+          if (!w.is_late) onTime++;
+        } else if (w.status === "missing") {
+          total++;
+        }
+      });
+    });
+    return total ? Math.round((onTime / total) * 100) : null;
+  }
+
+  // one task as the gradebook sees it: turned in, missing, waiting for a grade
+  function taskStats(t, classSize) {
+    var gb = gbFor(t.classroom_id);
+    if (!gb) {
+      var subs = submissionsFor(t.id);
+      return {
+        known: false,
+        inCount: subs.length,
+        missing: 0,
+        toGrade: subs.filter(function (s) { return s.status !== "graded"; }).length,
+        total: Math.max(classSize, Number(t.class_student_count || 0))
+      };
+    }
+    var out = { known: true, inCount: 0, missing: 0, toGrade: 0, total: 0 };
+    gb.students.forEach(function (s) {
+      var w = s.work && s.work[t.id];
+      if (!w || w.status === "excused") return;
+      out.total++;
+      if (w.status === "graded" || w.status === "submitted") out.inCount++;
+      if (w.status === "submitted") out.toGrade++;
+      if (w.status === "missing") out.missing++;
+    });
+    return out;
+  }
+
+  // "5 students · 70% on time · 2 at risk": text in the meta row, the at-risk part opens the Gradebook
+  function renderFigs(c) {
+    var box = $("tc-figs");
+    if (!box) return;
+    var gb = gbFor(c.id);
+    var risk = gb ? gb.students.filter(function (s) { return s.at_risk.length; }).length : null;
+    var onTime = onTimePct(gb);
+    var n = gb ? gb.students.length : classStudents(c.id).length;
+    var parts = ["<span><b>" + n + "</b> " + (n === 1 ? "student" : "students") + "</span>"];
+    if (onTime != null) parts.push("<span><b>" + onTime + "%</b> on time</span>");
+    if (risk > 0) {
+      parts.push('<button type="button" class="tc-risk-link" data-tc-risk-link aria-label="Show ' + risk +
+        (risk === 1 ? " student" : " students") + ' at risk in the gradebook"><b>' + risk + "</b> at risk</button>");
+    } else if (risk === 0) {
+      parts.push("<span><b>0</b> at risk</span>");
+    }
+    box.innerHTML = parts.join('<span class="tc-dot" aria-hidden="true">·</span>');
+  }
+
+  function renderCounts(c) {
     var tasks = classTasks(c.id);
     var people = classStudents(c.id);
+    var waiting = requestsFor(c.id).length;
     $("tc-count-classwork").textContent = tasks.length ? String(tasks.length) : "";
-    $("tc-count-people").textContent = people.length ? String(people.length) : "";
+    var pc = $("tc-count-people");
+    pc.textContent = waiting ? plural(waiting, "request") : (people.length ? String(people.length) : "");
+    pc.classList.toggle("is-alert", waiting > 0);
+  }
 
+  function renderDetail(c) {
+    closeMenus();
+    var meta = [c.subject, c.section, c.term].filter(Boolean).map(esc).join(" · ");
+    $("tc-crumb-current").innerHTML = meta || esc(c.class_code);
+    $("tc-banner").innerHTML =
+      '<div class="tc-head-main">' +
+      '<h2 id="tc-class-title" class="tc-head-title" tabindex="-1">' + esc(c.title) + "</h2>" +
+      '<div class="tc-meta">' +
+      '<span class="tc-code" title="Class code">Code <code>' + esc(c.class_code) + "</code>" +
+      '<button type="button" class="tc-copy" data-tc-copy="' + esc(c.class_code) + '" aria-label="Copy class code ' + esc(c.class_code) + '">' + icon("copy") + "<span>Copy</span></button></span>" +
+      (c.teacher_name ? "<span>" + esc(c.teacher_name) + "</span>" : "") +
+      '<span class="tc-stats" id="tc-figs"></span>' +
+      '<button type="button" class="btn tc-btn-sm tc-edit" data-tc-edit-class>Edit class</button>' +
+      "</div></div>";
+
+    if (!gbFor(c.id)) state.gb = null;   // another class's numbers
+    $("tc-assign").hidden = false;       // the forms below are rebuilt closed
+    renderFigs(c);
+    renderCounts(c);
     renderStream(c);
-    renderClasswork(c, tasks);
-    renderPeople(c, people);
+    renderClasswork(c);
+    renderPeople(c);
     renderGradebook(c);
     showTab(state.tab, false);
   }
@@ -387,6 +522,50 @@
     );
   }
 
+  // a ⋯ button with a small menu (Edit, Delete, Remove, Excuse). the items are normal buttons
+  // with data-tc-* attributes, so the one click handler below runs them
+  function menu(label, itemsHtml) {
+    return (
+      '<span class="tc-menu-wrap">' +
+      '<button type="button" class="tc-kebab" data-tc-menu aria-haspopup="menu" aria-expanded="false" aria-label="' + esc(label) + '">&#8943;</button>' +
+      '<span class="tc-menu" role="menu" hidden>' + itemsHtml + "</span>" +
+      "</span>"
+    );
+  }
+
+  function menuItem(attrs, label, danger) {
+    return '<button type="button" role="menuitem" class="tc-menu-item' + (danger ? " is-danger" : "") + '" ' + attrs + ">" + esc(label) + "</button>";
+  }
+
+  function closeMenus(refocus) {
+    document.querySelectorAll("#teacher-classroom .tc-kebab[aria-expanded='true']").forEach(function (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      if (btn.nextElementSibling) btn.nextElementSibling.hidden = true;
+      if (refocus) btn.focus();
+    });
+  }
+
+  function toggleMenu(btn) {
+    var wasOpen = btn.getAttribute("aria-expanded") === "true";
+    closeMenus();
+    if (wasOpen) return;
+    var list = btn.nextElementSibling;
+    list.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    // fixed, so a scrolling table or the screen edge can't clip it
+    var r = btn.getBoundingClientRect();
+    var w = list.offsetWidth;
+    var h = list.offsetHeight;
+    var top = r.bottom + 4;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+    list.style.top = top + "px";
+    list.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    var first = list.querySelector("button");
+    if (first) first.focus();
+  }
+
+  // rendering: stream
+
   function renderStream(c) {
     var posts = classPosts(c.id);
     var list = posts.length
@@ -400,7 +579,7 @@
             return (
               '<li class="tc-post">' +
               '  <div class="tc-post-head">' +
-              '    <span class="tc-avatar" aria-hidden="true">' + esc(initials(p.author_name)) + "</span>" +
+              avatar(p.author_name) +
               '    <div class="tc-post-who"><strong>' + esc(p.author_name || "Teacher") + "</strong>" +
               '      <span class="section-note">' + esc(niceDate(p.created_at)) + "</span></div>" +
               '    <button type="button" class="tc-icon-btn tc-icon-btn--danger" data-tc-delete-post="' + esc(p.id) +
@@ -419,112 +598,182 @@
     $("tc-panel-stream").innerHTML = composer("post", c) + list;
   }
 
-  function renderClasswork(c, tasks) {
-    var classSize = classStudents(c.id).length;
-    var list = tasks.length
-      ? '<ul class="tc-list">' +
-        tasks
-          .map(function (t) {
-            var subs = submissionsFor(t.id);
-            var turnedIn = subs.length;
-            var toReview = subs.filter(function (s) { return s.status !== "graded"; }).length;
-            var total = Math.max(classSize, Number(t.class_student_count || 0));
-            var pct = total ? Math.min(100, Math.round((turnedIn / total) * 100)) : 0;
-            return (
-              '<li class="tc-task">' +
-              '  <div class="tc-task-main">' +
-              '    <h4 class="tc-task-title">' + esc(t.title) + "</h4>" +
-              '    <div class="tc-task-meta">' + duePill(t) + '<span class="tc-pill">' + esc(policyText(t)) + '</span><span class="tc-pill">' + esc(points(t.max_score)) + "</span></div>" +
-              '    <p class="tc-task-desc">' + esc(t.description) + "</p>" +
-              (window.classroomTasks ? window.classroomTasks.attachmentsHtml(t, "Files for students") : "") +
-              "  </div>" +
-              '  <div class="tc-task-side">' +
-              '    <div class="tc-progress" aria-label="' + turnedIn + " of " + total + ' students turned in">' +
-              '      <div class="tc-progress-label"><strong>' + turnedIn + "/" + total + "</strong> turned in</div>" +
-              '      <div class="tc-progress-track"><span style="width:' + pct + '%"></span></div>' +
-              "    </div>" +
-              '    <div class="tc-task-actions">' +
-              '      <button type="button" class="btn tc-btn-sm" data-tc-review="' + esc(c.id) + '"' + (turnedIn ? "" : " disabled") + ">" +
-                     (toReview ? toReview + " to review" : "View submissions") + "</button>" +
-              '      <button type="button" class="tc-icon-btn" data-tc-edit-task="' + esc(t.id) +
-                     '" aria-label="Edit task: ' + esc(t.title) + '">' + icon("edit") + "</button>" +
-              '      <button type="button" class="tc-icon-btn tc-icon-btn--danger" data-tc-delete-task="' + esc(t.id) +
-                     '" aria-label="Delete task: ' + esc(t.title) + '">' + icon("trash") + "</button>" +
-              "    </div>" +
-              "  </div>" +
-              "</li>"
-            );
-          })
-          .join("") +
-        "</ul>"
-      : emptyState("No tasks assigned yet", "Tasks you assign show up for every student in this class.", "");
+  // rendering: classwork (Open / Closed groups)
 
-    $("tc-panel-classwork").innerHTML =
-      '<div class="tc-panel-head">' +
-      "  <div><h3>Classwork</h3>" +
-      '  <p class="section-note">' + (tasks.length ? plural(tasks.length, "task") + " · upcoming first" : "Assign work and track who turned it in.") + "</p></div>" +
-      '  <button type="button" class="btn-primary" data-tc-expand="task">' + icon("plus") + "Assign task</button>" +
-      "</div>" +
-      composer("task", c) +
-      list;
+  function isClosed(t) {
+    if (t.closed_at) return true;
+    var d = dueDate(t.due_at);
+    return Boolean(d && !isNaN(d) && d < new Date());
   }
 
-  function renderPeople(c, people) {
+  function timeLeft(d) {
+    var ms = d - Date.now();
+    if (ms <= 0) return "closing";
+    var m = Math.floor(ms / 60000);
+    var h = Math.floor(m / 60);
+    if (h >= 24) return Math.floor(h / 24) + "d " + (h % 24) + "h left";
+    if (h >= 1) return h + "h " + (m % 60) + "m left";
+    return Math.max(1, m) + "m left";
+  }
+
+  function lateRule(t) {
+    if (t.late_policy === "reject") return "no late work";
+    if (t.late_policy === "accept") return "late work accepted";
+    return "late work loses " + Number(t.late_penalty_pct || 0) + "% a day";
+  }
+
+  function taskMeta(t, closed) {
+    var d = dueDate(t.due_at);
+    var valid = d && !isNaN(d);
+    var when;
+    if (!valid) when = closed ? "Closed" : "No deadline";
+    else if (closed) when = "Closed " + (sameDay(d, new Date()) ? "today " + clock(d) : shortDate(d));
+    else when = "Due " + longDate(d) + " · " + clock(d);
+    return when + " · " + lateRule(t) + " · " + points(t.max_score);
+  }
+
+  function taskRow(c, t, classSize) {
+    var closed = isClosed(t);
+    var d = dueDate(t.due_at);
+    var valid = d && !isNaN(d);
+    var st = taskStats(t, classSize);
+    var pctIn = st.total ? Math.min(100, Math.round((st.inCount / st.total) * 100)) : 0;
+    var pctMiss = st.total ? Math.min(100 - pctIn, Math.round((st.missing / st.total) * 100)) : 0;
+    var left;
+    var right;
+    if (!closed) {
+      left = st.inCount + " of " + st.total + " turned in";
+      right = valid ? timeLeft(d) : "";
+    } else if (st.known) {
+      left = st.inCount + " in · " + st.missing + " missing";
+      right = st.toGrade ? st.toGrade + " to grade" : (st.inCount ? "all graded" : "");
+    } else {
+      left = st.inCount + " of " + st.total + " turned in";
+      right = st.toGrade ? st.toGrade + " to grade" : "";
+    }
+    var grade = st.toGrade ? "Grade " + st.toGrade : "View";
+    var files = window.classroomTasks ? window.classroomTasks.attachmentsHtml(t, "Files for students") : "";
+    return (
+      '<li class="tcw-row">' +
+      '<div class="tcw-date' + (closed ? "" : " is-open") + '" aria-hidden="true">' +
+      (valid
+        ? "<small>" + esc(d.toLocaleDateString(undefined, { weekday: "short" })) + "</small><b>" + d.getDate() + "</b>"
+        : "<small>No</small><b>–</b>") +
+      "</div>" +
+      '<div class="tcw-main"><h4 class="tcw-title">' + esc(t.title) + "</h4>" +
+      '<p class="tcw-meta">' + esc(taskMeta(t, closed)) + "</p>" + files + "</div>" +
+      '<div class="tcw-prog"><p><span>' + esc(left) + "</span>" +
+      (right ? '<span class="' + (closed && !st.toGrade ? "is-quiet" : "") + '">' + esc(right) + "</span>" : "") + "</p>" +
+      '<div class="tcw-bar" role="img" aria-label="' + st.inCount + " of " + st.total + " turned in" + (st.missing ? ", " + st.missing + " missing" : "") + '">' +
+      '<i style="width:' + pctIn + '%"></i><u style="width:' + pctMiss + '%"></u></div></div>' +
+      '<div class="tcw-acts">' +
+      '<button type="button" class="btn tc-btn-sm tcw-grade" data-tc-review="' + esc(c.id) + '"' +
+        (st.inCount ? "" : " disabled") + ' aria-label="' + esc(grade + ": " + t.title) + '">' + esc(grade) + "</button>" +
+      menu("Actions for " + t.title,
+        menuItem('data-tc-edit-task="' + esc(t.id) + '"', "Edit task") +
+        menuItem('data-tc-delete-task="' + esc(t.id) + '"', "Delete task", true)) +
+      "</div>" +
+      "</li>"
+    );
+  }
+
+  function renderClasswork(c) {
+    $("tc-panel-classwork").innerHTML = composer("task", c) + '<div id="tc-cw-list"></div>';
+    renderClassworkList(c);
+  }
+
+  function renderClassworkList(c) {
+    var box = $("tc-cw-list");
+    if (!box) return;
     var tasks = classTasks(c.id);
-    var body = people.length
-      ? '<ul class="tc-list tc-people">' +
-        people
-          .map(function (s) {
-            var mine = state.submissions.filter(function (x) {
-              return String(x.student_id) === String(s.id) && String(x.classroom_id) === String(c.id);
-            });
-            var graded = mine.filter(function (x) { return x.status === "graded"; }).length;
-            return (
-              '<li class="tc-person">' +
-              '  <span class="tc-avatar" aria-hidden="true">' + esc(initials(s.name)) + "</span>" +
-              '  <span class="tc-person-name">' + esc(s.name) + "</span>" +
-              '  <span class="section-note">' + mine.length + "/" + tasks.length + " turned in · " + graded + " graded</span>" +
-              '  <button type="button" class="btn tc-btn-sm tc-person-remove" data-tc-remove-student="' + esc(s.id) + '" data-tc-name="' +
-              esc(s.name) + '">Remove</button>' +
-              "</li>"
-            );
-          })
-          .join("") +
-        "</ul>"
-      : emptyState(
-          "No students yet",
-          "Students join by entering the class code " + c.class_code + " on their Classroom page.",
-          '<button type="button" class="btn" data-tc-copy="' + esc(c.class_code) + '">' + icon("copy") + "<span>Copy code</span></button>"
-        );
+    if (!tasks.length) {
+      box.innerHTML = emptyState("No tasks assigned yet", "Tasks you assign show up for every student in this class.", "");
+      return;
+    }
+    var size = classStudents(c.id).length;
+    var group = function (label, list) {
+      if (!list.length) return "";
+      return '<section class="tcw-group"><h3 class="tc-label-up">' + label + "</h3>" +
+        '<ul class="tcw-list">' + list.map(function (t) { return taskRow(c, t, size); }).join("") + "</ul></section>";
+    };
+    box.innerHTML =
+      group("Open", tasks.filter(function (t) { return !isClosed(t); })) +
+      group("Closed", tasks.filter(isClosed));
+  }
+
+  // rendering: people (join requests, then the roster)
+
+  function renderPeople(c) {
+    var people = classStudents(c.id);
+    var gb = gbFor(c.id);
+    var standing = {};
+    if (gb) gb.students.forEach(function (s) { standing[s.student_id] = s; });
+    var total = gb ? gb.assignments.length : classTasks(c.id).length;
 
     // students who entered the code wait here until the teacher lets them in
-    var waiting = state.requests.filter(function (r) { return String(r.classroom_id) === String(c.id); });
-    var waitingHtml = waiting.length
-      ? '<section class="tc-requests" aria-labelledby="tc-requests-title">' +
-        '<h3 id="tc-requests-title">Waiting to join <span class="tc-tab-count">' + waiting.length + "</span></h3>" +
-        '<p class="section-note">They entered the class code. They only see the class once you approve them.</p>' +
-        '<ul class="tc-list tc-people">' +
-        waiting.map(function (r) {
+    var waitingHtml = requestsFor(c.id).map(function (r) {
+      return (
+        '<div class="tcp-req" role="group" aria-label="Join request from ' + esc(r.student_name) + '">' +
+        avatar(r.student_name) +
+        '<div class="tcp-req-txt"><b>' + esc(r.student_name) + " wants to join</b>" +
+        "<small>" + (r.student_email ? esc(r.student_email) + " · " : "") + "asked " + esc(agoText(r.requested_at)) +
+        " · open work will be assigned, past work excused</small></div>" +
+        '<div class="tcp-req-acts">' +
+        '<button type="button" class="btn tc-btn-sm" data-tc-decline="' + esc(r.id) + '">Decline</button>' +
+        '<button type="button" class="btn btn-primary tc-btn-sm" data-tc-approve="' + esc(r.id) + '">Approve</button>' +
+        "</div></div>"
+      );
+    }).join("");
+
+    var body;
+    if (!people.length) {
+      body = emptyState(
+        "No students yet",
+        "Students join by entering the class code " + c.class_code + " on their Classroom page.",
+        '<button type="button" class="btn" data-tc-copy="' + esc(c.class_code) + '">' + icon("copy") + "<span>Copy code</span></button>"
+      );
+    } else {
+      body =
+        '<div class="tcp-panel">' +
+        '<div class="tcp-row tcp-head" aria-hidden="true"><span>' + plural(people.length, "student") +
+        "</span><span>Turned in</span><span>Average</span><span>Status</span><span></span></div>" +
+        '<ul class="tcp-list">' +
+        people.map(function (s) {
+          var g = standing[s.id];
+          var turned = "—";
+          var avg = "—";
+          var status = '<span class="tcp-ok">—</span>';
+          if (g) {
+            var inN = 0;
+            Object.keys(g.work || {}).forEach(function (k) {
+              var w = g.work[k];
+              if (w && (w.status === "graded" || w.status === "submitted")) inN++;
+            });
+            turned = inN + " of " + total;
+            avg = g.average == null ? "—" : fmt(g.average) + "%";
+            status = g.at_risk.length
+              ? '<span class="tcp-risk" title="' + esc(g.at_risk.join(" · ")) + '">At risk' +
+                (g.missing ? " · " + g.missing + " missing" : "") + "</span>"
+              : '<span class="tcp-ok">On track</span>';
+          }
           return (
-            '<li class="tc-person">' +
-            '  <span class="tc-avatar" aria-hidden="true">' + esc(initials(r.student_name)) + "</span>" +
-            '  <span class="tc-person-name">' + esc(r.student_name) + "</span>" +
-            '  <span class="section-note">Asked ' + esc(niceDate(r.requested_at)) + "</span>" +
-            '  <span class="tc-request-actions">' +
-            '    <button type="button" class="btn tc-btn-sm" data-tc-decline="' + esc(r.id) + '">Decline</button>' +
-            '    <button type="button" class="btn btn-primary tc-btn-sm" data-tc-approve="' + esc(r.id) + '">Approve</button>' +
-            "  </span>" +
-            "</li>"
+            '<li class="tcp-row">' +
+            '<div class="tcp-who">' + avatar(s.name) + "<div><b>" + esc(s.name) + "</b>" +
+            (s.email ? "<small>" + esc(s.email) + "</small>" : "") + "</div></div>" +
+            '<span class="tcp-nums">' +
+            '<span class="tcp-num" data-label="Turned in">' + esc(turned) + '<i class="sr-only"> turned in</i></span>' +
+            '<span class="tcp-num" data-label="Average">' + esc(avg) + '<i class="sr-only"> average</i></span>' +
+            "</span>" +
+            '<span class="tcp-status">' + status + "</span>" +
+            '<span class="tcp-menu">' +
+            menu("Actions for " + s.name, menuItem('data-tc-remove-student="' + esc(s.id) + '" data-tc-name="' + esc(s.name) + '"', "Remove from class", true)) +
+            "</span></li>"
           );
         }).join("") +
-        "</ul></section>"
-      : "";
+        "</ul></div>";
+    }
 
-    $("tc-panel-people").innerHTML =
-      waitingHtml +
-      '<div class="tc-panel-head"><div><h3>Students</h3>' +
-      '<p class="section-note">' + (people.length ? plural(people.length, "student") + " in this class" : "Share the class code. Students ask to join with it, and you approve them here.") + "</p></div></div>" +
-      body;
+    $("tc-panel-people").innerHTML = waitingHtml + body;
   }
 
   // the late rule for a task. the server applies it; the form only sets it
@@ -548,93 +797,166 @@
 
   var gradebookSeq = 0;
 
+  function lateTag(w) {
+    var parts = [w.days_late > 0 ? plural(w.days_late, "day") + " late" : "Late"];
+    if (w.penalty_pct > 0) parts.push("−" + fmt(w.penalty_pct) + "%");
+    return '<span class="tcg-late">' + esc(parts.join(" · ")) + "</span>";
+  }
+
   function gradebookCell(w, a, student) {
-    if (!w) return '<td class="gb-cell gb-cell--none">–</td>';
-    var label = w.status_label;
-    var detail = "";
+    if (!w) return '<td class="tcg-c"><div class="tcg-cell"><span class="tcg-quiet">–</span></div></td>';
+    var body = "";
+    var actions = "";
+    var who = student.name + "'s " + a.title;
     if (w.status === "graded") {
-      label = (Number.isInteger(w.score) ? w.score : w.score.toFixed(1)) + "/" + Number(w.max_score);
+      body = '<span class="tcg-score">' + esc(fmt(w.score)) + "<small> /" + esc(fmt(w.max_score)) + "</small></span>";
       if (w.correction) {
         // the super admin corrected it on the record; the teacher can no longer regrade it
-        detail = "Corrected · was " + (w.correction.original_score == null ? "–" : w.correction.original_score);
-      } else if (w.penalty_pct > 0) {
-        detail = "−" + w.penalty_pct + "% late";
+        body += '<span class="tcg-quiet">Corrected · was ' + esc(w.correction.original_score == null ? "–" : fmt(w.correction.original_score)) + "</span>";
+      } else if (w.is_late || w.penalty_pct > 0) {
+        body += lateTag(w);
       }
     } else if (w.status === "submitted") {
-      detail = w.is_late ? w.days_late + "d late" : "";
+      // turned-in work is graded right here, in the same dialog as the Submissions page
+      body = '<button type="button" class="tcg-grade" data-tc-grade="' + esc(w.submission_id) + '" aria-label="Grade ' + esc(who) + '">Grade</button>' +
+        '<span class="tcg-quiet">turned in ' + esc(sinceText(w.submitted_at)) + "</span>" + (w.is_late ? lateTag(w) : "");
+    } else if (w.status === "missing") {
+      body = '<span class="tcg-miss">Missing</span>';
+    } else if (w.status === "excused") {
+      body = '<span class="tcg-quiet">Excused</span>';
+    } else {
+      body = '<span class="tcg-quiet">Not turned in yet</span>';
     }
-    // turned-in work is graded right here, in the same dialog as the Submissions page
-    var grade = w.status === "submitted"
-      ? '<button type="button" class="btn tc-btn-sm gb-grade" data-tc-grade="' + esc(w.submission_id) +
-        '" aria-label="Grade ' + esc(student.name + "'s " + a.title) + '">Grade</button>'
-      : "";
-    var excuse = (w.status === "assigned" || w.status === "missing")
-      ? '<button type="button" class="gb-excuse" data-tc-excuse="' + esc(a.task_id + ":" + student.student_id) +
-        '" data-tc-name="' + esc(student.name) + '" aria-label="Excuse ' + esc(student.name) + " from " + esc(a.title) + '">Excuse</button>'
-      : "";
-    var cls = "gb-cell gb-cell--" + w.status + (w.is_late ? " gb-cell--late" : "") + (w.correction ? " gb-cell--corrected" : "");
+    if (w.status === "assigned" || w.status === "missing") {
+      actions = menu("Actions for " + who,
+        menuItem('data-tc-excuse="' + esc(a.task_id + ":" + student.student_id) + '" data-tc-name="' + esc(student.name) + '"', "Excuse"));
+    }
     var tip = student.name + " · " + a.title + ": " + w.status_label +
       (w.correction ? " · Corrected by the super admin: " + w.correction.reason : "");
+    return '<td class="tcg-c" title="' + esc(tip) + '"><div class="tcg-cell">' + body + "</div>" + actions + "</td>";
+  }
+
+  // "Closed Dec 5 · −10%/day" / "Due Fri 9:36 am · no late work"
+  function columnNote(a) {
+    var d = dueDate(a.due_at);
+    var valid = d && !isNaN(d);
+    var rule = a.late_policy === "reject" ? "no late work"
+      : a.late_policy === "accept" ? "late work accepted"
+      : "−" + Number(a.late_penalty_pct || 0) + "%/day";
+    var when;
+    if (!valid) when = a.closed ? "Closed" : "No deadline";
+    else if (a.closed) when = "Closed " + (sameDay(d, new Date()) ? "today " + clock(d) : shortDate(d));
+    else when = "Due " + d.toLocaleDateString(undefined, { weekday: "short" }) + " " + clock(d);
+    return when + " · " + rule;
+  }
+
+  function gradebookHtml(data) {
+    var atRisk = data.students.filter(function (s) { return s.at_risk.length; }).length;
+    var cols = data.assignments.map(function (a) {
+      return '<th scope="col" class="tcg-col"><span class="tcg-col-title">' + esc(a.title) + "</span><small>" + esc(columnNote(a)) + "</small></th>";
+    }).join("");
+
+    var rows = data.students.map(function (s) {
+      // why they're at risk is in the tooltip and for screen readers
+      var why = s.at_risk.join(" · ");
+      var risk = s.at_risk.length
+        ? '<span class="tc-tag tc-tag--risk" title="' + esc(why) + '">At risk</span><span class="sr-only">: ' + esc(why) + "</span>"
+        : "";
+      var avg = s.average == null ? null : Number(s.average);
+      var bar = '<span class="tcg-bar' + (s.at_risk.length ? " is-warn" : "") + '"><i style="width:' + (avg == null ? 0 : Math.max(2, Math.min(100, avg))) + '%"></i></span>';
+      return (
+        '<tr data-risk="' + (s.at_risk.length ? "1" : "0") + '" data-missing="' + (s.missing ? "1" : "0") + '">' +
+        '<th scope="row" class="tcg-who"><div class="tcg-who-in">' + avatar(s.name) + "<div><b>" + esc(s.name) + "</b> " + risk +
+        '<div class="tcg-stand">' + bar + "<span>" + (avg == null ? "No grades yet" : esc(fmt(avg)) + "%") +
+        (s.missing ? " · " + s.missing + " missing" : "") + "</span></div></div></div></th>" +
+        data.assignments.map(function (a) { return gradebookCell(s.work[a.task_id], a, s); }).join("") +
+        "</tr>"
+      );
+    }).join("");
+
+    var foot = data.assignments.map(function (a) {
+      var inN = 0;
+      var total = 0;
+      var pcts = [];
+      data.students.forEach(function (s) {
+        var w = s.work[a.task_id];
+        if (!w || w.status === "excused") return;
+        total++;
+        if (w.status === "graded" || w.status === "submitted") inN++;
+        if (w.status === "graded" && Number(w.max_score) > 0) pcts.push((Number(w.score) / Number(w.max_score)) * 100);
+      });
+      var avg = pcts.length ? Math.round(pcts.reduce(function (x, y) { return x + y; }, 0) / pcts.length) + "%" : "—";
+      return "<td>" + esc(avg) + " · " + inN + " of " + total + " in</td>";
+    }).join("");
+
+    var seg = function (key, label) {
+      return '<button type="button" data-tc-filter="' + key + '" aria-pressed="' + (state.gbFilter === key ? "true" : "false") + '">' + label + "</button>";
+    };
     return (
-      '<td class="' + cls + '" title="' + esc(tip) + '">' +
-      '<span class="gb-value">' + esc(label) + "</span>" +
-      (detail ? '<span class="gb-detail">' + esc(detail) + "</span>" : "") +
-      grade + excuse +
-      "</td>"
+      '<div class="tcg-tools">' +
+      '<div class="tcg-seg" role="group" aria-label="Filter students">' +
+      seg("all", "All students") + seg("risk", "At risk · " + atRisk) + seg("missing", "Has missing work") + "</div>" +
+      '<div class="tcg-legend" aria-hidden="true"><span><i class="is-grade"></i>Needs grading</span><span><i class="is-late"></i>Late</span><span><i class="is-miss"></i>Missing</span></div>' +
+      "</div>" +
+      '<div class="tc-panel-box tcg-panel"><div class="tcg-scroll"><table class="tcg-table">' +
+      '<caption class="sr-only">Gradebook for ' + esc(data.class.title) + "</caption>" +
+      '<thead><tr><th scope="col" class="tcg-corner" title="Standing = average of graded and missing work">Student</th>' + cols + "</tr></thead>" +
+      "<tbody>" + rows + '<tr class="tcg-empty" hidden><td colspan="' + (data.assignments.length + 1) + '">No students match this filter.</td></tr></tbody>' +
+      '<tfoot><tr><th scope="row" class="tcg-foot-label">Class average</th>' + foot + "</tr></tfoot>" +
+      "</table></div></div>"
     );
   }
 
+  function applyFilter() {
+    var panel = $("tc-panel-gradebook");
+    var f = state.gbFilter;
+    var shown = 0;
+    panel.querySelectorAll("tbody tr[data-risk]").forEach(function (tr) {
+      var show = f === "all" ||
+        (f === "risk" && tr.getAttribute("data-risk") === "1") ||
+        (f === "missing" && tr.getAttribute("data-missing") === "1");
+      tr.hidden = !show;
+      if (show) shown++;
+    });
+    var none = panel.querySelector(".tcg-empty");
+    if (none) none.hidden = shown > 0;
+    panel.querySelectorAll("[data-tc-filter]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-tc-filter") === f ? "true" : "false");
+    });
+  }
+
+  function drawGradebook(data) {
+    var panel = $("tc-panel-gradebook");
+    if (!data.students.length || !data.assignments.length) {
+      panel.innerHTML = emptyState(
+        data.students.length ? "No assignments yet" : "No students yet",
+        data.students.length ? "Assign work in Classwork and it appears here for every student." : "Students appear here once they join with the class code.",
+        "");
+      return;
+    }
+    panel.innerHTML = gradebookHtml(data);
+    applyFilter();
+  }
+
+  // the gradebook feeds the header figures, the progress in Classwork and the roster too
   function renderGradebook(c) {
     var panel = $("tc-panel-gradebook");
     var seq = ++gradebookSeq;
-    if (!panel.innerHTML) panel.innerHTML = '<p class="section-note">Loading the gradebook…</p>';
+    var cached = gbFor(c.id);
+    if (cached) drawGradebook(cached);
+    else panel.innerHTML = '<p class="section-note">Loading the gradebook…</p>';
     getJson(GRADEBOOK_API + "?view=class&class_id=" + encodeURIComponent(c.id))
       .then(function (data) {
         if (seq !== gradebookSeq) return;
-        var atRisk = data.students.filter(function (s) { return s.at_risk.length; }).length;
-        $("tc-count-gradebook").textContent = atRisk ? atRisk + " at risk" : "";
-        var head =
-          '<div class="tc-panel-head"><div><h3>Gradebook</h3>' +
-          '<p class="section-note">Every status here is set by the system: deadlines close on time, unsubmitted work becomes ' +
-          "Missing (0%), late penalties come off automatically. Standing = average of graded and missing work.</p></div></div>";
-        if (!data.students.length || !data.assignments.length) {
-          panel.innerHTML = head + emptyState(
-            data.students.length ? "No assignments yet" : "No students yet",
-            data.students.length ? "Assign work in Classwork and it appears here for every student." : "Students appear here once they join with the class code.",
-            "");
-          return;
-        }
-        var cols = data.assignments.map(function (a) {
-          return '<th scope="col" class="gb-col"><span class="gb-col-title">' + esc(a.title) + "</span>" +
-            '<span class="gb-col-due">' + (a.closed ? "Closed" : "Due") + " " + esc(dueText(a.due_at) || "—") + "</span></th>";
-        }).join("");
-        var rows = data.students.map(function (s) {
-          // the percentage and one badge; why they're at risk is in the tooltip and for screen readers
-          var why = s.at_risk.join(" · ");
-          var risk = s.at_risk.length
-            ? '<span class="gb-risk" title="' + esc(why) + '">At risk</span><span class="sr-only">: ' + esc(why) + "</span>"
-            : "";
-          return (
-            '<tr class="' + (s.at_risk.length ? "gb-row--risk" : "") + '">' +
-            '<th scope="row" class="gb-name">' + esc(s.name) + "</th>" +
-            '<td class="gb-standing"><strong>' + (s.average == null ? "—" : esc(s.average) + "%") + "</strong>" +
-            risk + (s.missing ? '<span class="gb-detail">' + plural(s.missing, "missing", "missing") + "</span>" : "") + "</td>" +
-            data.assignments.map(function (a) { return gradebookCell(s.work[a.task_id], a, s); }).join("") +
-            "</tr>"
-          );
-        }).join("");
-        panel.innerHTML = head +
-          '<div class="gb-legend" aria-hidden="true">' +
-          '<span class="gb-key gb-cell--graded">Graded</span><span class="gb-key gb-cell--submitted">Turned in</span>' +
-          '<span class="gb-key gb-cell--assigned">Assigned</span><span class="gb-key gb-cell--missing">Missing</span>' +
-          '<span class="gb-key gb-cell--excused">Excused</span></div>' +
-          '<div class="table-wrapper gb-wrap"><table class="gb-table">' +
-          '<caption class="sr-only">Gradebook for ' + esc(data.class.title) + "</caption>" +
-          '<thead><tr><th scope="col" class="gb-name">Student</th><th scope="col">Standing</th>' + cols + "</tr></thead>" +
-          "<tbody>" + rows + "</tbody></table></div>";
+        closeMenus();
+        state.gb = data;
+        renderFigs(c);
+        renderClassworkList(c);
+        renderPeople(c);
+        drawGradebook(data);
       })
       .catch(function (err) {
-        if (seq === gradebookSeq) panel.innerHTML = emptyState("Could not load the gradebook", err.message, "");
+        if (seq === gradebookSeq && !cached) panel.innerHTML = emptyState("Could not load the gradebook", err.message, "");
       });
   }
 
@@ -715,6 +1037,7 @@
     }
     var trigger = document.querySelector('[data-tc-expand="' + kind + '"]');
     if (trigger) trigger.hidden = true;   // the open form replaces its button
+    $("tc-assign").hidden = true;         // its Post / Assign button is the green one now
     var first = form.querySelector("input, textarea");
     if (first) first.focus();
   }
@@ -726,7 +1049,8 @@
     formError(form, "");
     if (kind === "task" && state.taskFiles) state.taskFiles.reset();
     form.hidden = true;
-    var trigger = document.querySelector('[data-tc-expand="' + kind + '"]');
+    $("tc-assign").hidden = false;
+    var trigger = kind === "task" ? $("tc-assign") : document.querySelector('[data-tc-expand="' + kind + '"]');
     if (trigger) {
       trigger.hidden = false;
       trigger.focus();
@@ -1052,6 +1376,23 @@
       if (!el || !section.contains(el)) return;
       var c = state.openClassId ? findClass(state.openClassId) : null;
 
+      if (el.hasAttribute("data-tc-menu")) return toggleMenu(el);
+      if (el.closest(".tc-menu")) closeMenus();   // an item was picked; its action runs below
+
+      if (el.hasAttribute("data-tc-assign")) {
+        showTab("classwork", false);
+        return expand("task");
+      }
+      if (el.hasAttribute("data-tc-risk-link")) {
+        showTab("gradebook", false);
+        state.gbFilter = "risk";
+        applyFilter();
+        return;
+      }
+      if (el.hasAttribute("data-tc-filter")) {
+        state.gbFilter = el.getAttribute("data-tc-filter");
+        return applyFilter();
+      }
       if (el.hasAttribute("data-tc-open")) return openClass(el.getAttribute("data-tc-open"));
       if (el.hasAttribute("data-tc-back")) return backToList();
       if (el.hasAttribute("data-tc-create")) return createClassDialog();
@@ -1186,6 +1527,27 @@
       }
     });
 
+    // a click anywhere else closes an open ⋯ menu
+    section.addEventListener("click", function (e) {
+      if (!e.target.closest(".tc-menu-wrap")) closeMenus();
+    });
+    section.addEventListener("keydown", function (e) {
+      var item = e.target.closest ? e.target.closest(".tc-menu") : null;
+      if (e.key === "Escape" && document.querySelector(".tc-kebab[aria-expanded='true']")) {
+        e.preventDefault();
+        closeMenus(true);
+      } else if (item && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        var all = Array.prototype.slice.call(item.querySelectorAll("button"));
+        var i = all.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1);
+        all[(i + all.length) % all.length].focus();
+      } else if (item && e.key === "Tab") {
+        closeMenus(true);
+      }
+    });
+    window.addEventListener("scroll", function () { closeMenus(); }, true);
+    window.addEventListener("resize", function () { closeMenus(); });
+
     section.addEventListener("submit", function (e) {
       var form = e.target;
       if (form.matches('[data-tc-form="post"]')) {
@@ -1234,13 +1596,20 @@
     preselect: function (classId, tab) {
       state.openClassId = String(classId);
       state.tab = TABS.indexOf(tab) === -1 ? "stream" : tab;
-    }
+      state.preselected = true;
+    },
+    syncNav: syncNav
   };
 
-  // load when the teacher opens the page and refresh every visit (grades might've changed). keeps the open class
+  // load when the teacher opens the page and refresh every visit (grades might've changed).
+  // a class link (sidebar, Today page) opens that class; the All classes link shows the list
   document.addEventListener("section:shown", function (e) {
     if (e.detail !== "teacher-classroom") return;
     bind();
+    if (state.preselected) state.preselected = false;
+    else state.openClassId = null;
+    if (state.loaded) render();   // show the right view now, the refresh follows
+    else syncNav();
     loadAll();
   });
 
