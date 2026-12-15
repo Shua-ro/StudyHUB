@@ -3705,17 +3705,6 @@ if (userMenu) {
   });
 }
 
-// header Add task -> the folded form on My tasks
-document.querySelector("#add-task-btn")?.addEventListener("click", () => {
-  goToSection("tasks");
-  const form = document.querySelector("#task-form");
-  if (!form) return;
-  const panel = document.querySelector("#task-form-panel");
-  if (panel) panel.open = true;
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
-  document.querySelector("#task-title")?.focus({ preventScroll: true });
-});
-
 // next up status buttons use the normal transition
 document.querySelector("#next-up-list")?.addEventListener("click", (event) => {
   const button = event.target.closest('[data-action="transition"]');

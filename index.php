@@ -144,7 +144,7 @@ function asset(string $path): string
           <li data-view="teacher" class="nav-group-label nav-classes-label" aria-hidden="true">Your classes</li>
           <li data-view="teacher" class="nav-classes-wrap"><ul id="nav-classes" aria-label="Your classes"></ul></li>
           <li data-view="teacher"><a href="#teacher-classroom"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>All classes</span></a></li>
-          <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>My tasks</span></a></li>
+          <li data-view="student"><a href="#tasks"><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span>Checklist</span></a></li>
           <li data-view="student"><a href="#schedules"><svg class="icon" aria-hidden="true"><use href="#i-calendar" /></svg><span>Schedules</span></a></li>
           <li data-view="student"><a href="#notes"><svg class="icon" aria-hidden="true"><use href="#i-note" /></svg><span>Notes</span></a></li>
           <li data-view="student" class="nav-desktop-only"><a href="#files"><svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>Files</span></a></li>
@@ -176,11 +176,6 @@ function asset(string $path): string
         <div id="search-results" class="search-results" role="listbox" aria-label="Task search results" hidden></div>
         <p id="search-status" class="sr-only" role="status" aria-live="polite"></p>
       </form>
-
-      <button type="button" id="add-task-btn" class="btn" data-view="student">
-        <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
-        <span class="btn-label">Add task</span>
-      </button>
 
       <button
         type="button"
@@ -1115,12 +1110,11 @@ function asset(string $path): string
         aria-labelledby="tasks-title"
         hidden
       >
-        <h2 id="tasks-title">My tasks</h2>
-        <p class="page-sub">Your own to-do list. Class work lives on Today and in Classroom.</p>
+        <h2 id="tasks-title">Checklist</h2>
+        <p class="page-sub">Your own to-dos. Class work lives on Today and in Classroom.</p>
         <p id="workflow-message" role="status" aria-live="polite" hidden></p>
 
-        <!-- personal to-do list (My tools). the form stays folded so the list comes first;
-             the header Add task button opens it -->
+        <!-- personal to-do list (My tools). the form stays folded so the list comes first -->
         <details id="task-form-panel" class="task-form-panel">
           <summary class="btn btn-primary">
             <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>

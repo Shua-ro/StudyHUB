@@ -10352,3 +10352,11 @@ body.tg-open {
     transition: none;
   }
 }
+
+/* Checklist header: title and its line read as one unit, then room before the button */
+#tasks > #tasks-title {
+  margin-bottom: 6px;
+}
+#tasks > .page-sub {
+  margin: 0 0 24px;
+}
