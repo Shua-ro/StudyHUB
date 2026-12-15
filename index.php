@@ -160,20 +160,20 @@ function asset(string $path): string
       </a>
       <p id="app-message" role="status" aria-live="polite" hidden></p>
       <form id="search-form" role="search" data-view="student">
-        <label class="sr-only" for="global-search">Search tasks</label>
+        <label class="sr-only" for="global-search">Search classes, work and checklist</label>
         <svg class="icon search-icon" aria-hidden="true"><use href="#i-search" /></svg>
         <input
           id="global-search"
           name="query"
           type="search"
-          placeholder="Search tasks"
+          placeholder="Search classes and work"
           autocomplete="off"
           role="combobox"
           aria-expanded="false"
           aria-controls="search-results"
           aria-autocomplete="list"
         />
-        <div id="search-results" class="search-results" role="listbox" aria-label="Task search results" hidden></div>
+        <div id="search-results" class="search-results" role="listbox" aria-label="Search results: classes, class work and checklist" hidden></div>
         <p id="search-status" class="sr-only" role="status" aria-live="polite"></p>
       </form>
 

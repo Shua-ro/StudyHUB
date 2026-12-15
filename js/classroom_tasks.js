@@ -20,13 +20,36 @@
   // the Tasks page's "Turn in" button: show just this class's tasks
   // (app.js has already switched to the Classroom page)
   window.showClassroomClass = function (classId) {
-    if (!classId || !findClassById(classId)) return;
+    if (!classId || !findClassById(classId)) return false;
     taskState.selectedClassId = String(classId);
     syncAllClassSelects();
     updateCardHighlights();
     filterOtherPostsBySelectedClass();
     renderTeacherTaskSections();
     renderStudentTaskSection();
+    return true;
+  };
+
+  // the header search's "class work" result: that class, with the assignment's details open
+  // (returns false while the class list hasn't loaded yet, so the caller can try again)
+  window.showClassroomTask = function (classId, taskId) {
+    if (!window.showClassroomClass(classId)) return false;
+    var id = String(taskId);
+    taskState.studentItemOpen[id] = true;
+    taskState.studentShown.graded = Math.max(taskState.studentShown.graded, 1000);
+    taskState.studentOpen.turned = true;
+    taskState.studentOpen.graded = true;
+    taskState.studentOpen.excused = true;
+    renderStudentTaskSection();
+    var panel = byId("sc-detail-" + id);
+    if (!panel) return false;
+    var item = panel.closest(".sc-item");
+    if (item) {
+      item.scrollIntoView({ block: "center" });
+      item.classList.add("search-hit");
+      setTimeout(function () { item.classList.remove("search-hit"); }, 2200);
+    }
+    return true;
   };
 
   // student list: how many tasks each group shows before "Show more", and how many tiles per submission

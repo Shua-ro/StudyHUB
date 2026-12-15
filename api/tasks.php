@@ -3,6 +3,7 @@
 
 require __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/tasks.php';   // search_tasks()
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -43,68 +44,6 @@ function write_audit($conn, $userId, $action, $entityType, $entityId, $details =
         'INSERT INTO audit_log (user_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)');
     mysqli_stmt_bind_param($stmt, 'issss', $userId, $action, $entityType, $entityId, $details);
     mysqli_stmt_execute($stmt);
-}
-
-// escape % and _ for LIKE
-function like_escape($value)
-{
-    return addcslashes($value, '%_\\');
-}
-
-// search the user's tasks. every word has to show up somewhere (title, subject, desc, tags, etc).
-// ranking: title starts with > title word > title anywhere > subject > rest, then due date.
-// returns ['ids' => [...], 'archived' => count]
-function search_tasks($conn, $userId, $query)
-{
-    $query  = str_replace(['-', '_'], ' ', $query);
-    $tokens = array_slice(preg_split('/\s+/u', trim($query), -1, PREG_SPLIT_NO_EMPTY), 0, 8);
-    if (!$tokens) {
-        return ['ids' => [], 'archived' => 0];
-    }
-
-    $scoreParts = [];
-    $scoreParams = [];
-    $where = ['user_id = ?'];
-    $whereParams = [$userId];
-
-    foreach ($tokens as $token) {
-        $safe = like_escape($token);
-        $anywhere = '%' . $safe . '%';
-
-        $scoreParts[] = 'CASE WHEN title LIKE ? THEN 100 WHEN title LIKE ? THEN 80
-                              WHEN title LIKE ? THEN 60 WHEN subject LIKE ? THEN 30 ELSE 10 END';
-        array_push($scoreParams, $safe . '%', '% ' . $safe . '%', $anywhere, $anywhere);
-
-        $where[] = "(title LIKE ? OR subject LIKE ? OR description LIKE ? OR tags LIKE ?
-                     OR priority LIKE ? OR status LIKE ? OR CAST(due_date AS CHAR) LIKE ?
-                     OR CONCAT('TASK ', id) LIKE ?)";
-        array_push($whereParams, ...array_fill(0, 8, $anywhere));
-    }
-
-    $sql = 'SELECT id, status, (' . implode(' + ', $scoreParts) . ') AS score
-            FROM tasks
-            WHERE ' . implode(' AND ', $where) . '
-            ORDER BY score DESC, due_date IS NULL, due_date ASC, id ASC
-            LIMIT 500';
-
-    $params = array_merge($scoreParams, $whereParams);
-    $types  = str_repeat('s', count($scoreParams)) . 'i' . str_repeat('s', count($whereParams) - 1);
-
-    $stmt = mysqli_prepare($conn, $sql);
-    mysqli_stmt_bind_param($stmt, $types, ...$params);
-    mysqli_stmt_execute($stmt);
-    $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
-
-    $ids = [];
-    $archived = 0;
-    foreach ($rows as $row) {
-        if ($row['status'] === 'Archived') {
-            $archived++;
-        } else {
-            $ids[] = 'TASK-' . $row['id'];
-        }
-    }
-    return ['ids' => $ids, 'archived' => $archived];
 }
 
 $user = api_user();

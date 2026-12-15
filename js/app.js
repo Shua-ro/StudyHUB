@@ -821,6 +821,8 @@ function taskSearchScore(task, tokens) {
 // the local match gets used so typing doesn't lag
 const dbTaskSearch = {
   query: null,       // the query this answer belongs to
+  classes: [],       // the student's classes that match (api/search.php)
+  work: [],          // class work that matches
   order: new Map(),  // task id -> rank (0 = best match)
   archived: 0,       // matching tasks that are in Archives
   pending: null,     // query being fetched right now
@@ -834,6 +836,8 @@ function dbSearchReady(query) {
 
 function forgetDbSearch() {
   dbTaskSearch.query = null;
+  dbTaskSearch.classes = [];
+  dbTaskSearch.work = [];
   dbTaskSearch.order = new Map();
   dbTaskSearch.archived = 0;
 }
@@ -851,15 +855,17 @@ async function fetchDbSearch(query, onDone) {
   const seq = ++dbTaskSearch.seq;
   dbTaskSearch.pending = q;
   try {
-    const response = await fetch(`api/tasks.php?q=${encodeURIComponent(q)}`, {
+    const response = await fetch(`api/search.php?q=${encodeURIComponent(q)}`, {
       credentials: "same-origin",
     });
     const data = await response.json();
     if (seq !== dbTaskSearch.seq) return;   // stale, newer search going
     if (!data.ok) throw new Error(data.message || "Search failed.");
     dbTaskSearch.query = q;
-    dbTaskSearch.order = new Map(data.ids.map((id, rank) => [id, rank]));
-    dbTaskSearch.archived = Number(data.archived) || 0;
+    dbTaskSearch.classes = data.classes || [];
+    dbTaskSearch.work = data.work || [];
+    dbTaskSearch.order = new Map((data.checklist?.ids || []).map((id, rank) => [id, rank]));
+    dbTaskSearch.archived = Number(data.checklist?.archived) || 0;
     onDone?.();
   } catch (error) {
     console.warn("[search] database search failed, using local match:", error);
@@ -3377,6 +3383,46 @@ function setActiveSearchItem(index) {
   });
 }
 
+// "Fri 10:01 am" from a MySQL 'Y-m-d H:i:s' time
+function searchDueText(dueAt) {
+  if (!dueAt) return "no due date";
+  const d = new Date(String(dueAt).replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return "no due date";
+  const day = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }).toLowerCase();
+  return `due ${day} ${time}`;
+}
+
+// one dropdown row; index is its place across all groups (arrow keys walk them in order)
+function searchItemHtml(item, index, tokens) {
+  const attrs = `class="search-item" id="search-item-${index}" role="option" aria-selected="false" data-index="${index}"`;
+  if (item.type === "class") {
+    const meta = [item.subject, item.section, item.teacher].filter(Boolean).map(escapeHTML).join(" · ");
+    return `<div ${attrs}>
+        <span class="search-item-title">${highlightMatch(item.title, tokens)}</span>
+        <span class="search-item-meta">${meta}</span>
+      </div>`;
+  }
+  if (item.type === "work") {
+    return `<div ${attrs}>
+        <span class="search-item-title">${highlightMatch(item.title, tokens)}</span>
+        <span class="search-item-meta">${escapeHTML(item.classTitle)} · ${escapeHTML(searchDueText(item.dueAt))} ·
+          <span class="search-state--${escapeHTML(item.state)}">${escapeHTML(item.stateLabel)}</span></span>
+      </div>`;
+  }
+  const task = item.task;
+  return `<div ${attrs}>
+        <span class="search-item-title">${highlightMatch(task.title, tokens)}</span>
+        <span class="search-item-meta">
+          ${escapeHTML(task.subject || "No subject")} · Due ${escapeHTML(task.dueDate || "—")} ·
+          ${escapeHTML(task.priority)} ·
+          <span class="status-pill ${getStatusClass(task.status)}">${escapeHTML(task.status)}</span>
+        </span>
+      </div>`;
+}
+
+let checklistHitCount = 0;
+
 function renderSearchDropdown() {
   if (!searchResults || !searchInput) return;
 
@@ -3393,14 +3439,15 @@ function renderSearchDropdown() {
   const tokens = searchTokens(rawQuery);
   const fromDb = dbSearchReady(rawQuery);
 
+  let checklist;
   if (fromDb) {
     // results + order come from the db
-    searchHits = state.records
+    checklist = state.records
       .filter((task) => dbTaskSearch.order.has(task.id))
       .sort((a, b) => dbTaskSearch.order.get(a.id) - dbTaskSearch.order.get(b.id));
   } else {
-    // db hasn't answered yet, show local results for now
-    searchHits = state.records
+    // db hasn't answered yet: only the checklist can be matched locally, classes wait for the server
+    checklist = state.records
       .map((task) => ({ task, score: taskSearchScore(task, tokens) }))
       .filter((hit) => hit.score >= 0)
       .sort(
@@ -3409,6 +3456,15 @@ function renderSearchDropdown() {
       )
       .map((hit) => hit.task);
   }
+  checklistHitCount = checklist.length;
+
+  const groups = [
+    ["Classes", fromDb ? dbTaskSearch.classes.map((c) => ({ type: "class", ...c })) : []],
+    ["Class work", fromDb ? dbTaskSearch.work.map((w) => ({ type: "work", ...w })) : []],
+    ["Checklist", checklist.slice(0, SEARCH_MAX_RESULTS).map((task) => ({ type: "task", task }))],
+  ].filter(([, items]) => items.length);
+
+  searchHits = groups.flatMap(([, items]) => items);
 
   if (!searchHits.length) {
     const archivedMatches = fromDb
@@ -3419,45 +3475,70 @@ function renderSearchDropdown() {
 
     searchResults.innerHTML = `
       <div class="search-empty" role="option" aria-selected="false">
-        <strong>No results found for “${escapeHTML(rawQuery)}”</strong>
+        <strong>No results for “${escapeHTML(rawQuery)}”</strong>
         <span>${
           archivedMatches
             ? `${archivedMatches} matching ${archivedMatches === 1 ? "task is" : "tasks are"} in Archives.`
-            : "Try a different keyword, subject, priority or status."
+            : "Try a class name, an assignment title or a teacher."
         }</span>
       </div>`;
-    if (searchStatus) searchStatus.textContent = `No results found for ${rawQuery}.`;
+    if (searchStatus) searchStatus.textContent = `No results for ${rawQuery}.`;
     setSearchOpen(true);
     return;
   }
 
-  const shown = searchHits.slice(0, SEARCH_MAX_RESULTS);
-
+  let index = 0;
   searchResults.innerHTML =
-    shown
+    groups
       .map(
-        (task, index) => `
-      <div class="search-item" id="search-item-${index}" role="option" aria-selected="false" data-id="${escapeHTML(task.id)}">
-        <span class="search-item-title">${highlightMatch(task.title, tokens)}</span>
-        <span class="search-item-meta">
-          ${escapeHTML(task.subject || "No subject")} · Due ${escapeHTML(task.dueDate || "—")} ·
-          ${escapeHTML(task.priority)} ·
-          <span class="status-pill ${getStatusClass(task.status)}">${escapeHTML(task.status)}</span>
-        </span>
+        ([label, items], g) => `
+      <div class="search-group" role="group" aria-labelledby="search-group-${g}">
+        <div class="search-group-label" id="search-group-${g}">${label}</div>
+        ${items.map((item) => searchItemHtml(item, index++, tokens)).join("")}
       </div>`,
       )
       .join("") +
-    `<button type="button" class="search-all" data-search-all>
-       See all ${searchHits.length} ${searchHits.length === 1 ? "result" : "results"} in Tasks
-     </button>`;
+    (checklistHitCount
+      ? `<button type="button" class="search-all" data-search-all>
+       See all ${checklistHitCount} in Checklist
+     </button>`
+      : "");
 
   if (searchStatus) {
     searchStatus.textContent = `${searchHits.length} ${searchHits.length === 1 ? "result" : "results"} found.`;
   }
 
   setSearchOpen(true);
-  setActiveSearchItem(-1);
-  searchActiveIndex = -1;
+  searchActiveIndex = -1;   // fresh list, nothing highlighted yet
+  searchInput.removeAttribute("aria-activedescendant");
+}
+
+// open a class (or one assignment in it) in the student Classroom page. the class list may
+// still be loading when Classroom is opened for the first time, so try again for a few seconds
+function openClassroomFromSearch(classId, taskId) {
+  searchInput.value = "";
+  setSearchOpen(false);
+  if (state.query) {
+    state.query = "";
+    state.page = 1;
+    render();
+  }
+  if (!goToSection("student-classroom")) return;
+  window.scrollTo({ top: 0 });
+  let tries = 0;
+  (function attempt() {
+    const done = taskId
+      ? window.showClassroomTask?.(classId, taskId)
+      : window.showClassroomClass?.(classId);
+    if (!done && ++tries < 40) setTimeout(attempt, 100);
+  })();
+}
+
+function openSearchItem(item) {
+  if (!item) return;
+  if (item.type === "class") openClassroomFromSearch(item.id, null);
+  else if (item.type === "work") openClassroomFromSearch(item.classId, item.id);
+  else openTaskFromSearch(item.task.id);
 }
 
 // jump to a task: show it in the list, open details, flash the row
@@ -3554,7 +3635,7 @@ if (searchInput && searchResults) {
       return;
     }
     const item = event.target.closest(".search-item");
-    if (item) openTaskFromSearch(item.dataset.id);
+    if (item) openSearchItem(searchHits[Number(item.dataset.index)]);
   });
 
   document.addEventListener("click", (event) => {
@@ -3568,9 +3649,11 @@ if (searchForm) {
     if (!searchInput.value.trim()) return;
 
     if (searchActiveIndex >= 0 && searchHits[searchActiveIndex]) {
-      openTaskFromSearch(searchHits[searchActiveIndex].id);
+      openSearchItem(searchHits[searchActiveIndex]);
     } else if (searchHits.length) {
-      showAllSearchResults();
+      // nothing highlighted: the best match, or the whole list when only the checklist matched
+      if (searchHits.every((hit) => hit.type === "task")) showAllSearchResults();
+      else openSearchItem(searchHits[0]);
     } else {
       renderSearchDropdown();
     }

@@ -400,6 +400,33 @@ body {
   color: var(--text-3);
 }
 
+.search-group + .search-group {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+
+.search-group-label {
+  padding: 6px 10px 2px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.search-state--missing,
+.search-state--closed {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.search-state--graded,
+.search-state--turned {
+  color: var(--brand);
+  font-weight: 600;
+}
+
 .search-results mark {
   background: var(--brand-soft);
   color: inherit;
@@ -439,6 +466,7 @@ body {
   background: var(--surface-hover);
 }
 
+.sc-item.search-hit,
 tr.search-hit td {
   animation: search-hit-flash 2.2s ease-out;
 }
