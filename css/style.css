@@ -79,22 +79,22 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0d1311;
-  --surface: #131a17;
-  --surface-2: #18201c;
-  --surface-hover: #1c2521;
-  --border: #243029;
-  --border-strong: #324039;
+  --bg: #0b1512;
+  --surface: #111e19;
+  --surface-2: #172620;
+  --surface-hover: #1d2f28;
+  --border: #283d34;
+  --border-strong: #365046;
 
   --text: #edf1ed;
-  --text-2: #b7c0b9;
-  --text-3: #8c968f;
+  --text-2: #b4c2bb;
+  --text-3: #8c9c94;
 
-  --brand: #4fd6a8;
-  --brand-hover: #6be0b8;
-  --brand-soft: #173229;
-  --brand-track: #213029;
-  --on-brand: #052018;
+  --brand: #6fcaa5;
+  --brand-hover: #8ad6b6;
+  --brand-soft: #183a2e;
+  --brand-track: #22362d;
+  --on-brand: #062019;
 
   --danger: #f47c7c;
   --danger-soft: #3a1c1c;
@@ -105,10 +105,10 @@
   --purple: #c3a1f2;
   --purple-soft: #2a1f3b;
 
-  --brand-deep: #1d4d3c;
+  --brand-deep: #0b6b4f;
   --on-brand-deep: #e9f4ee;
   --brand-deep-2: #b4d0c0;
-  --brand-mint: #7fd6b0;
+  --brand-mint: #8fd4b5;
   --shadow-panel: none;
   --amber-soft: #33290f;
   --amber: #f2c45a;
@@ -2335,7 +2335,7 @@ tfoot td {
 
 :root[data-theme="dark"] {
   --chart-bar: #2fa57d;   /* brand mint was too light here */
-  --chart-grid: #243029;
+  --chart-grid: #283d34;
 }
 
 .report-chart-card {
@@ -10388,3 +10388,13 @@ body.tg-open {
 #tasks > .page-sub {
   margin: 0 0 24px;
 }
+
+/* ===== Colour trial: emerald tonal dark scale + separate success colour (undo: git checkout css/style.css) ===== */
+:root { --success: #0e6a7d; --success-soft: #e0f0f3; }
+:root[data-theme="dark"] { --success: #7cc6dc; --success-soft: #15303a; }
+.search-state--turned, .status-done, .status-badge-pass, .files-badge.is-graded,
+.gb-cell--graded, .tc-tag--ok,
+#student-classroom .sc-ic--turned { background: var(--success-soft); color: var(--success); }
+#system-metrics [data-tone="success"] { --tone: var(--success); }
+#student-home .sh-status--turned_in { color: var(--success); }
+.tt-prog span.in { background: var(--success); }
