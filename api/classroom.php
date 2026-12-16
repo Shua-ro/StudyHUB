@@ -14,6 +14,7 @@ require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/db.php';
 require __DIR__ . '/../includes/submission_files.php';
 require __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/deadline_sweep.php';
 require_once __DIR__ . '/../includes/class_work.php';   // assignment rows for students who join
 
 header('Content-Type: application/json; charset=utf-8');
@@ -113,6 +114,7 @@ function generate_class_code($conn)
 try {
     $user = api_user();
     ensure_class_rules_schema($conn);   // class_join_requests
+    maybe_run_deadline_sweep($conn);   // close any deadline that just passed
 
     $userId  = (int) $user['id'];
     $role    = (string) ($user['role'] ?? 'student');

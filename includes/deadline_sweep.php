@@ -158,6 +158,15 @@ function maybe_run_deadline_sweep($conn): void
 {
     try {
         ensure_class_rules_schema($conn);
+        // a deadline that has passed is closed right away, on the first request after it: one indexed
+        // lookup per request, so nobody ever sees work still open after its deadline
+        $due = mysqli_query($conn,
+            'SELECT 1 FROM classroom_tasks WHERE closed_at IS NULL AND due_at IS NOT NULL AND due_at <= NOW() LIMIT 1');
+        if ($due && mysqli_num_rows($due) > 0) {
+            run_deadline_sweep($conn);
+            return;
+        }
+        // otherwise a full check at most once a minute (catches anything the lookup can't see)
         mysqli_query($conn,
             "INSERT INTO app_settings (setting_key, setting_value) VALUES ('last_sweep_at', NOW())
              ON DUPLICATE KEY UPDATE setting_value =

@@ -11,6 +11,7 @@ ini_set('display_errors', '0');
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/avatars.php';
 require __DIR__ . '/../includes/notifications.php';
+require_once __DIR__ . '/../includes/deadline_sweep.php';   // close deadlines that just passed
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -35,6 +36,7 @@ function unread_count($conn, int $userId): int
 
 try {
     $user = api_user();
+    maybe_run_deadline_sweep($conn);
     $userId = (int) $user['id'];
     ensure_notifications_table($conn);
     ensure_avatar_column($conn);
