@@ -40,8 +40,8 @@
   --shadow-pop: 0 12px 32px -8px rgba(26, 28, 25, 0.22), 0 2px 6px rgba(26, 28, 25, 0.06);
 
   /* type */
-  --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-ui: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Source Serif 4", Georgia, system-ui, sans-serif;
 
   /* shape + space */
   --r-sm: 8px;

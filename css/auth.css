@@ -3,7 +3,7 @@
    from css/style.css, keep them in sync. the preview panel stays dark */
 :root {
   color-scheme: light;
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 
@@ -21,7 +21,7 @@
   --on-brand: #ffffff;
   --danger: #b42318;
   --danger-soft: #fdecea;
-  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: "Source Serif 4", Georgia, system-ui, sans-serif;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
 }
