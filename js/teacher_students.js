@@ -275,7 +275,7 @@
     var sub = S.cls === "all" ? classLabel(classById(r.classroom_id)) : r.email;
     var cls = { at_risk: "risk", watch: "watch", on_track: "ok" }[r.status];
     return '<button type="button" class="ts-row' + (S.open === key(r) ? " is-open" : "") + '" data-ts-key="' + esc(key(r)) + '">' +
-      '<span class="ts-who"><span class="ts-av" aria-hidden="true">' + esc(initials(r.name)) + "</span>" +
+      '<span class="ts-who"><span class="ts-av" aria-hidden="true">' + window.StudyHubAvatar.svg(r.name) + "</span>" +
       "<span><b>" + esc(r.name) + "</b><small>" + esc(sub) + "</small></span></span>" +
       '<span class="ts-num ts-std' + (p === null ? " ts-zero" : "") + '">' + (p === null ? "—" : p + "%") + "</span>" +
       '<span class="ts-num' + (r.missing ? " ts-miss" : " ts-zero") + '">' + (r.missing || "—") + "</span>" +
@@ -361,7 +361,7 @@
     var others = S.rows.filter(function (o) { return o.student_id === r.student_id && o.classroom_id !== r.classroom_id; });
 
     drawer.innerHTML =
-      '<div class="ts-dh"><span class="ts-av ts-av--lg" aria-hidden="true">' + esc(initials(r.name)) + "</span>" +
+      '<div class="ts-dh"><span class="ts-av ts-av--lg" aria-hidden="true">' + window.StudyHubAvatar.svg(r.name) + "</span>" +
       '<div><h2 id="ts-d-name">' + esc(r.name) + "</h2><p>" + esc(classLabel(c)) + " · " + esc(r.email) + "</p></div>" +
       '<button type="button" class="ts-x" id="ts-d-x" aria-label="Close">×</button></div>' +
       '<div class="ts-db"><div class="ts-facts"><div><small>Standing</small><b>' + (p === null ? "—" : p + "%") + "</b></div>" +

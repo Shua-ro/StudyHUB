@@ -356,7 +356,7 @@
   // one neutral avatar for everyone (the Today page uses the same)
   function avatar(name, extra) {
     return '<span class="tt-av' + (extra ? " " + extra : "") + '" aria-hidden="true">' +
-      esc(initials(name)) + "</span>";
+      window.StudyHubAvatar.svg(name) + "</span>";
   }
 
   function fmt(n) {

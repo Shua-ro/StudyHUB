@@ -272,7 +272,7 @@
     var sub = (showClass ? '<span class="tg-tag">' + esc(classTag(a.cls)) + "</span> · " : "") + esc(ruleText(a.t)) +
       (lateN ? ' · <span class="tg-late">' + lateN + " late</span>" : "");
     var stack = a.waiting.slice(0, 3).map(function (s) {
-      return '<span class="tg-av" aria-hidden="true">' + esc(initials(s.student_name)) + "</span>";
+      return '<span class="tg-av" aria-hidden="true">' + window.StudyHubAvatar.svg(s.student_name) + "</span>";
     }).join("");
     var btn;
     if (S.state === "done") {
@@ -533,7 +533,7 @@
     G.token++;
     grader.classList.remove("tg-grader--done");
     paintTop();
-    $("tg-av").textContent = initials(s.student_name);
+    $("tg-av").innerHTML = window.StudyHubAvatar.svg(s.student_name);
     $("tg-name").textContent = s.student_name;
     $("tg-pos").textContent = (G.idx + 1) + " of " + G.queue.length + (G.mode === "done" ? " graded" : " waiting");
     var multi = G.queue.length > 1;

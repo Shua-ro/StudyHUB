@@ -10398,3 +10398,13 @@ body.tg-open {
 #system-metrics [data-tone="success"] { --tone: var(--success); }
 #student-home .sh-status--turned_in { color: var(--success); }
 .tt-prog span.in { background: var(--success); }
+
+/* generated default avatar (app.js avatarSVG): fills the circle, photos still win */
+:is(.avatar, .avatar-xs, .avatar-sm, .avatar-xl, .tt-av, .tg-av, .ts-av):has(> .av-gen) {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: none;
+  border: 0;
+}
+.av-gen { display: block; width: 100%; height: 100%; }

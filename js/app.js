@@ -283,11 +283,46 @@ function applyRoleView() {
   root.dataset.ready = "true";
 }
 
-// profile photo if there is one, otherwise initials. used by the header, user list and Files page
+// default avatar: a small geometric mark generated from the name, so the same person
+// always gets the same one. no network, no stored file. colors are fixed (not theme
+// tokens) so a person looks the same in light and dark mode.
+const AVATAR_PALETTES = [
+  ["#1f4d3f", "#8fd4b5", "#f2c45a"],
+  ["#23395b", "#7cb6f2", "#f4a582"],
+  ["#4a2f5c", "#c3a1f2", "#8fd4b5"],
+  ["#5c3a1e", "#f2c45a", "#7cc6dc"],
+  ["#2e4a4f", "#7cc6dc", "#f47c7c"],
+  ["#3d3f2a", "#c9d68a", "#c3a1f2"],
+  ["#5a2a2a", "#f4a582", "#f2e3c4"],
+  ["#263238", "#b0bec5", "#8fd4b5"],
+];
+function avatarHash(text) {
+  let h = 2166136261;
+  for (const ch of String(text ?? "").trim().toLowerCase()) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function avatarSVG(name) {
+  const h = avatarHash(name);
+  const [bg, a, b] = AVATAR_PALETTES[h % AVATAR_PALETTES.length];
+  const rot = ((h >>> 3) % 4) * 90;
+  const shapes = [
+    `<circle cx="0" cy="0" r="26" fill="${a}"/><circle cx="29" cy="29" r="7" fill="${b}"/>`,
+    `<path d="M0 40 L40 0 L40 40Z" fill="${a}"/><circle cx="13" cy="13" r="7" fill="${b}"/>`,
+    `<path d="M0 20 A20 20 0 0 1 40 20Z" fill="${a}"/><rect x="12" y="24" width="16" height="8" rx="4" fill="${b}"/>`,
+    `<circle cx="20" cy="20" r="13" fill="none" stroke="${a}" stroke-width="6"/><circle cx="20" cy="20" r="4" fill="${b}"/>`,
+    `<rect x="0" y="0" width="20" height="40" fill="${a}"/><circle cx="20" cy="20" r="9" fill="${b}"/>`,
+  ][(h >>> 5) % 5];
+  return `<svg class="av-gen" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><rect width="40" height="40" fill="${bg}"/><g transform="rotate(${rot} 20 20)">${shapes}</g></svg>`;
+}
+
+// profile photo if there is one, otherwise the generated mark. used by the header, user list and Files page
 function avatarHTML(name, avatarUrl, className = "avatar") {
   const inner = avatarUrl
     ? `<img src="${escapeHTML(avatarUrl)}" alt="" loading="lazy" />`
-    : escapeHTML(initialsOf(name));
+    : avatarSVG(name);
   return `<span class="${escapeHTML(className)}${avatarUrl ? " has-photo" : ""}" aria-hidden="true">${inner}</span>`;
 }
 
@@ -296,9 +331,9 @@ function renderAvatar(element, name, avatarUrl) {
   element.classList.toggle("has-photo", Boolean(avatarUrl));
   element.innerHTML = avatarUrl
     ? `<img src="${escapeHTML(avatarUrl)}" alt="" />`
-    : escapeHTML(initialsOf(name));
+    : avatarSVG(name);
 }
-window.StudyHubAvatar = { html: avatarHTML, render: renderAvatar };
+window.StudyHubAvatar = { html: avatarHTML, render: renderAvatar, svg: avatarSVG };
 
 function setLabel(selector, text) {
   const element = document.querySelector(selector);
@@ -3925,7 +3960,7 @@ if (detailsForm) {
       profileUser.username = data.email;
       // update the name in the header too
       setLabel("#user-label", data.name);
-      setLabel("#user-initials", initialsOf(data.name));
+      if (!document.querySelector("#user-initials.has-photo")) renderAvatar(document.querySelector("#user-initials"), data.name, "");
       setLabel("#admin-name", data.name);
       fillDetails();
       setFormMessage("#profile-details-message", data.message);

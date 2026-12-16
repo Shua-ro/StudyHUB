@@ -47,7 +47,7 @@
 
   function avatar(name, extra) {
     return '<span class="tt-av' + (extra ? " " + extra : "") +
-      '" aria-hidden="true">' + esc(initials(name)) + "</span>";
+      '" aria-hidden="true">' + window.StudyHubAvatar.svg(name) + "</span>";
   }
 
   function parse(value) {
