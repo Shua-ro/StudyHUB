@@ -699,7 +699,6 @@ function asset(string $path): string
       >
         <header class="page-head">
           <h2 id="admin-settings-title">Settings</h2>
-          <p class="page-sub">App-wide settings</p>
         </header>
 
         <section class="content-card" aria-labelledby="ann-title">

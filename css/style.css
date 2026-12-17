@@ -2949,10 +2949,15 @@ tfoot td {
 /* admin settings */
 .card-head-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
+}
+
+.card-head-row > div {
+  flex: 1 1 260px;
 }
 
 .card-head-row h3 {

@@ -4828,7 +4828,7 @@ function renderAnnouncementList() {
   const list = document.querySelector("#ann-list");
   if (!list) return;
   if (!annItems.length) {
-    list.innerHTML = `<li class="content-empty">No announcements yet.</li>`;
+    list.innerHTML = `<li class="content-empty">No announcements yet. Post one when everyone needs to know something, like a holiday or a changed deadline.</li>`;
     return;
   }
   list.innerHTML = annItems
