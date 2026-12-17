@@ -5569,6 +5569,11 @@ body:has(#assistant) #app {
 }
 
 @media (max-width: 760px) {
+  /* the status message sits just above the bottom tab bar, so it never covers the nav */
+  #app-message {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
   /* sit above the bottom tab bar */
   .assistant-fab {
     right: var(--space-4);
