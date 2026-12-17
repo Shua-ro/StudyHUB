@@ -35,6 +35,18 @@ an admin can press **Run deadline check now** on the Classes page. To also run i
 schtasks /create /tn "StudyHub deadline sweep" /sc minute /mo 1 /tr "C:\xampp\php\php.exe C:\xampp\htdocs\StudyHUB\jobs\close_deadlines.php"
 ```
 
+### AI assistant (optional)
+
+The assistant needs an API key. Everything else in StudyHub works without one; the assistant
+just says it isn't set up.
+
+1. Get a free key at [build.nvidia.com](https://build.nvidia.com) (sign in, open any model, choose **Get API Key**).
+2. Copy `includes/ai_config.example.php` to `includes/ai_config.php`.
+3. Paste the key into `'api_key'` in `includes/ai_config.php`.
+
+`includes/ai_config.php` is in `.gitignore`, so the key is never committed. Don't put it in a ZIP
+you send to anyone either.
+
 ### Tests
 
 ```
