@@ -5,7 +5,7 @@
 //   C:\xampp\php\php.exe C:\xampp\htdocs\StudyHUB\jobs\seed_demo.php
 //
 // every demo account uses the password below. they all end in @studyhub.local and
-// "Demo" is in each display name, so they are easy to tell apart from real accounts.
+// the demo.* user names make them easy to tell apart from real accounts.
 //   admin     demo.admin@studyhub.local   (sets up classes, sees every class's numbers)
 //   teacher   demo.teacher@studyhub.local
 //   students  demo.alex / demo.bea / demo.carlo / demo.dina / demo.eli  @studyhub.local
@@ -26,7 +26,7 @@ if (PHP_SAPI !== 'cli') {
 require __DIR__ . '/../includes/class_work.php';
 
 const DEMO_PASSWORD   = 'demo1234';
-const DEMO_CLASS_CODE = 'DEMO-WEB';
+const DEMO_CLASS_CODE = 'WEB-3A';
 
 ensure_class_rules_schema($conn);
 
@@ -62,13 +62,13 @@ function demo_time($conn, string $offset): string
 
 mysqli_begin_transaction($conn);
 try {
-    $adminId  = demo_user($conn, 'demo.admin@studyhub.local', 'Registrar Admin (Demo)', 'admin');
+    $adminId  = demo_user($conn, 'demo.admin@studyhub.local', 'Registrar Admin', 'admin');
 
-    $teacher  = demo_user($conn, 'demo.teacher@studyhub.local', 'Prof. Dana Cruz (Demo)', 'teacher');
+    $teacher  = demo_user($conn, 'demo.teacher@studyhub.local', 'Prof. Dana Cruz', 'teacher');
     $students = [];
     foreach (['alex' => 'Alex Santos', 'bea' => 'Bea Lim', 'carlo' => 'Carlo Mendoza',
               'dina' => 'Dina Uy', 'eli' => 'Eli Navarro'] as $key => $name) {
-        $students[$key] = demo_user($conn, "demo.$key@studyhub.local", "$name (Demo)", 'student');
+        $students[$key] = demo_user($conn, "demo.$key@studyhub.local", "$name", 'student');
     }
 
     // start over: the old demo class takes its assignments, work and posts with it (foreign keys)

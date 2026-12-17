@@ -20,7 +20,7 @@ How it's built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How to present it:
 C:\xampp\php\php.exe C:\xampp\htdocs\StudyHUB\jobs\seed_demo.php
 ```
 
-Creates one class (code `DEMO-WEB`) with a demo admin, a teacher, five students and four
+Creates one class (code `WEB-3A`) with a demo admin, a teacher, five students and four
 assignments in every state. One assignment is due 2 minutes after you run it, so you can show what
 the system does when a deadline passes. Run it again to start over. Accounts and their password
 are listed at the top of `jobs/seed_demo.php`.
