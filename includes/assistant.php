@@ -1,5 +1,5 @@
 <?php
-// AI study assistant: answers questions about the signed-in student's own tasks, timetable and notes.
+// AI study assistant: answers questions about the signed-in student's class work, personal checklist, timetable and notes.
 // only this user's data is ever sent, as a short summary (keeps token use low on a free tier).
 // settings + key: includes/ai_config.php (not in git, see ai_config.example.php)
 
@@ -59,9 +59,49 @@ function assistant_context($conn, array $user): string
     $lines = ["Today is $now.", "Student: {$user['name']}."];
 
     $stmt = mysqli_prepare($conn,
-        "SELECT title, subject, due_date, priority, status, estimated_minutes, classroom_assignment_id
+        "SELECT ct.title, c.title AS class_title, ct.due_at, ct.late_policy, ct.late_penalty_pct, ct.max_score,
+                cs.status, cs.is_late, cs.days_late, cs.score
+         FROM classroom_submissions cs
+         INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
+         WHERE cs.student_id = ?
+         ORDER BY ct.due_at IS NULL, ct.due_at");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    $work = ['missing' => [], 'assigned' => [], 'submitted' => [], 'graded' => []];
+    foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC) as $r) {
+        if (isset($work[$r['status']])) {
+            $work[$r['status']][] = $r;
+        }
+    }
+    $fmt = function (array $r): string {
+        $due = $r['due_at'] ? date('D M j, g:i A', strtotime($r['due_at'])) : 'no due date';
+        $rule = ['accept' => 'late work accepted, no penalty', 'reject' => 'late work NOT accepted after the deadline']
+            [$r['late_policy']] ?? "late work loses {$r['late_penalty_pct']}% per day";
+        $line = "- {$r['title']} | {$r['class_title']} | due $due | $rule";
+        if ($r['status'] === 'graded') {
+            $line .= " | score " . (float) $r['score'] . "/" . (float) $r['max_score'] . ($r['is_late'] ? " (turned in late)" : '');
+        }
+        return $line;
+    };
+    $sections = [
+        'missing'   => 'CLASS WORK - MISSING (deadline passed, not turned in; most urgent, do these first)',
+        'assigned'  => 'CLASS WORK - TO DO (by due date, soonest first; follow each late rule)',
+        'submitted' => 'CLASS WORK - TURNED IN (waiting for the teacher to grade)',
+        'graded'    => 'CLASS WORK - GRADED',
+    ];
+    foreach ($sections as $key => $heading) {
+        $lines[] = '';
+        $lines[] = "$heading:";
+        $lines[] = $work[$key] ? implode("\n", array_map($fmt, $work[$key])) : '- none';
+    }
+
+    // the personal Checklist comes after all class work
+    $stmt = mysqli_prepare($conn,
+        "SELECT title, subject, due_date, priority, status, estimated_minutes
          FROM tasks
-         WHERE user_id = ? AND (status NOT IN ('Done','Archived') OR updated_at >= NOW() - INTERVAL 7 DAY)
+         WHERE user_id = ? AND classroom_assignment_id IS NULL
+           AND (status NOT IN ('Done','Archived') OR updated_at >= NOW() - INTERVAL 7 DAY)
          ORDER BY status IN ('Done','Archived'), due_date IS NULL, due_date, FIELD(priority,'High','Medium','Low')
          LIMIT 40");
     mysqli_stmt_bind_param($stmt, 'i', $id);
@@ -69,14 +109,13 @@ function assistant_context($conn, array $user): string
     $tasks = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 
     $lines[] = '';
-    $lines[] = 'TASKS (title | subject | due | priority | status | estimated minutes):';
+    $lines[] = 'PERSONAL CHECKLIST (the student\'s own side list, NOT class work; lower priority than all class work above) (title | subject | due | priority | status | estimated minutes):';
     if (!$tasks) {
         $lines[] = '- none';
     }
     foreach ($tasks as $t) {
         $due = $t['due_date'] ? date('D M j', strtotime($t['due_date'])) : 'no due date';
-        $from = $t['classroom_assignment_id'] ? ' (class task from a teacher)' : '';
-        $lines[] = "- {$t['title']} | {$t['subject']} | $due | {$t['priority']} | {$t['status']} | {$t['estimated_minutes']}$from";
+        $lines[] = "- [personal] {$t['title']} | {$t['subject']} | $due | {$t['priority']} | {$t['status']} | {$t['estimated_minutes']}";
     }
 
     $lines[] = '';
@@ -108,7 +147,9 @@ function assistant_context($conn, array $user): string
 
 function assistant_system_prompt(string $context): string
 {
-    return "You are StudyHub Assistant, the study assistant for one student. Help them plan their time and keep up with work.\n"
+    return "You are StudyHub Assistant for one student. StudyHub is a class-centric coursework system: teachers post assignments with deadlines and late rules, and the system marks unsubmitted work Missing. Help the student keep up with their class work.\n"
+        . "PRIORITY: class assignments always come first. For \"what should I do next\", \"what's due\" or any planning question, lead with MISSING class work, then TO DO class work by due date (mention the late rule), then turned-in and graded work. "
+        . "The PERSONAL CHECKLIST is the student's own side list: mention it only after class work, label each item \"(personal)\", and never rank it above any class assignment.\n"
         . "Use only the data below. If something isn't in it, say you don't see it in StudyHub. Never invent tasks, "
         . "grades or dates. You can't change anything in StudyHub; if they want a change, tell them where to do it.\n"
         // the chat renders "- " lists and **bold** (js/assistant.js renderReply). keep these as loose guidance:
