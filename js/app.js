@@ -6360,4 +6360,10 @@ if (taskControlsPanel) {
 
 // a refresh or shared link with #page opens that page instead of the dashboard
 if (location.hash.length > 1) routeFromUrl();
+// with no #page the default section is already showing, but the main area still needs
+// to know which one it is (the student Today page uses more width)
+else {
+  const shown = document.querySelector("#app > section:not([hidden])");
+  if (shown) document.getElementById("app").dataset.section = shown.id;
+}
 
