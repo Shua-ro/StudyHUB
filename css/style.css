@@ -10408,3 +10408,40 @@ body.tg-open {
   border: 0;
 }
 .av-gen { display: block; width: 100%; height: 100%; }
+
+/* ---------- section switch motion ----------
+   one green pill (.nav-indicator, made by app.js) slides to the selected nav item;
+   the global reduced-motion rule above turns both the slide and the fade off */
+.primary-nav { position: relative; }
+.nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--r-control);
+  background: var(--brand-deep);
+  pointer-events: none;
+  opacity: 0;
+}
+.nav-indicator.is-on { opacity: 1; }
+.nav-indicator.is-ready {
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.primary-nav.has-indicator ul { position: relative; z-index: 1; }
+.primary-nav.has-indicator a[aria-current="page"],
+:root[data-theme="dark"] .primary-nav.has-indicator a[aria-current="page"] {
+  background: transparent;
+}
+.primary-nav a:active:not([aria-current="page"]) { background: var(--border); }
+@media (max-width: 760px) {
+  .nav-indicator { display: none; }
+}
+
+#app > section:not([hidden]) { animation: section-in 150ms ease-out; }
+@keyframes section-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}

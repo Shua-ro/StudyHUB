@@ -3729,6 +3729,47 @@ function bindSelect(selector, updateState) {
 
 const nav = document.querySelector(".primary-nav");
 
+// the selected nav item's green pill is one element that slides between items.
+// follows aria-current however it gets set (goToSection, the class list, routing).
+(function navIndicator() {
+  if (!nav) return;
+  const pill = document.createElement("span");
+  pill.className = "nav-indicator";
+  pill.setAttribute("aria-hidden", "true");
+  nav.prepend(pill);
+  nav.classList.add("has-indicator");
+
+  function place() {
+    const link = nav.querySelector('a[aria-current="page"]');
+    if (!link || !link.offsetParent) {
+      pill.classList.remove("is-on");
+      return;
+    }
+    const n = nav.getBoundingClientRect();
+    const r = link.getBoundingClientRect();
+    pill.style.width = r.width + "px";
+    pill.style.height = r.height + "px";
+    pill.style.transform = `translate(${r.left - n.left + nav.scrollLeft}px, ${r.top - n.top + nav.scrollTop}px)`;
+    pill.classList.add("is-on");
+  }
+
+  place();
+  // first position without sliding, then turn the transition on
+  requestAnimationFrame(() => requestAnimationFrame(() => pill.classList.add("is-ready")));
+
+  new MutationObserver(place).observe(nav, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ["aria-current", "hidden"],
+  });
+  new ResizeObserver(() => {
+    pill.classList.remove("is-ready");
+    place();
+    requestAnimationFrame(() => pill.classList.add("is-ready"));
+  }).observe(nav);
+})();
+
 // switch section + mark the nav link
 function goToSection(targetId) {
   if (!document.querySelector(`#app > section[id="${targetId}"]`)) return false;
