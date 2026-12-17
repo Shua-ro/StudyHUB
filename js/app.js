@@ -2634,13 +2634,42 @@ if (scheduleBody) {
     }
 
     if (scheduleAction === "delete" && item) {
-      if (window.confirm(`Delete ${item.className} on ${item.day}?`)) {
+      confirmAction(`Delete ${item.className}?`, `The ${item.day} class is removed from your schedule.`, "Delete class time").then((yes) => {
+        if (!yes) return;
         showScheduleError("");
         deleteSchedule(id);
-      }
+      });
     }
   });
 }
+
+// styled replacement for window.confirm: resolves true only when the red button is pressed.
+// Cancel, Esc and clicking outside all count as no. focus starts on Cancel so Enter can't delete by accident
+function confirmAction(title, message, okLabel) {
+  const dialog = document.getElementById("confirm-dialog");
+  if (!dialog || typeof dialog.showModal !== "function") {
+    return Promise.resolve(window.confirm(`${title}\n\n${message}`));
+  }
+  document.getElementById("confirm-dialog-title").textContent = title;
+  document.getElementById("confirm-dialog-text").textContent = message;
+  const ok = document.getElementById("confirm-dialog-ok");
+  ok.textContent = okLabel;
+  return new Promise((resolve) => {
+    let answer = false;
+    const onClick = (event) => {
+      if (event.target === ok) { answer = true; dialog.close(); }
+      else if (event.target.closest("[data-confirm-cancel]") || event.target === dialog) dialog.close();
+    };
+    dialog.addEventListener("click", onClick);
+    dialog.addEventListener("close", () => {
+      dialog.removeEventListener("click", onClick);
+      resolve(answer);
+    }, { once: true });
+    dialog.showModal();
+    dialog.querySelector("[data-confirm-cancel]").focus();
+  });
+}
+window.confirmAction = confirmAction;
 
 function generateNoteId() {
   const numbers = state.notes
@@ -2824,12 +2853,12 @@ if (noteList) {
       document.querySelector("#note-title")?.focus();
     }
 
-    if (
-      noteAction === "delete" &&
-      window.confirm(`Delete the note "${item.title}"?`)
-    ) {
-      showNoteError("");
-      deleteNote(id);
+    if (noteAction === "delete" && item) {
+      confirmAction(`Delete "${item.title}"?`, "This note is removed for good.", "Delete note").then((yes) => {
+        if (!yes) return;
+        showNoteError("");
+        deleteNote(id);
+      });
     }
   });
 }

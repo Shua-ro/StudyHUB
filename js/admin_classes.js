@@ -262,9 +262,13 @@
       }
       var del = e.target.closest("[data-ac-delete]");      if (del) {
         var title = del.getAttribute("data-ac-title");
-        if (!window.confirm("Delete " + title + "? Its assignments, submissions and grades are deleted too. This cannot be undone.")) return;
-        request(CLASS_API, { action: "delete_class", id: Number(del.getAttribute("data-ac-delete")) })
-          .then(function () { toast(title + " deleted."); return load(); })
+        var delId = Number(del.getAttribute("data-ac-delete"));
+        window.confirmAction("Delete " + title + "?", "Its assignments, submissions and grades are deleted too. This cannot be undone.", "Delete class")
+          .then(function (yes) {
+            if (!yes) return;
+            return request(CLASS_API, { action: "delete_class", id: delId })
+              .then(function () { toast(title + " deleted."); return load(); });
+          })
           .catch(function (err) { toast(err.message); });
         return;
       }

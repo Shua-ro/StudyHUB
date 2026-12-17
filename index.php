@@ -2188,6 +2188,22 @@ function asset(string $path): string
       /* live announcements for this role */
       window.STUDYHUB_ANNOUNCEMENTS = <?= json_encode($announcements, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     </script>
+    <!-- one styled "are you sure?" dialog for every delete (app.js: confirmAction) -->
+    <dialog id="confirm-dialog" class="admin-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-text">
+      <div class="dialog-body">
+        <div class="dialog-header">
+          <div>
+            <h3 id="confirm-dialog-title"></h3>
+            <p id="confirm-dialog-text" class="section-note"></p>
+          </div>
+        </div>
+        <div class="files-dialog-actions">
+          <button type="button" class="btn" data-confirm-cancel>Cancel</button>
+          <button type="button" class="btn btn-danger" id="confirm-dialog-ok"></button>
+        </div>
+      </div>
+    </dialog>
+
     <script src="<?= asset('js/auth.js') ?>" defer></script>
     <script src="<?= asset('js/app.js') ?>" defer></script>
     <script src="<?= asset('js/classroom.js') ?>" defer></script>
