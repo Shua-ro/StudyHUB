@@ -10412,7 +10412,11 @@ body.tg-open {
 /* ---------- section switch motion ----------
    one green pill (.nav-indicator, made by app.js) slides to the selected nav item;
    the global reduced-motion rule above turns both the slide and the fade off */
-.primary-nav { position: relative; }
+/* only on wider screens: under 761px the nav is the fixed bottom bar, which already
+   anchors the pill, and making it relative here would let it scroll away */
+@media (min-width: 761px) {
+  .primary-nav { position: relative; }
+}
 .nav-indicator {
   position: absolute;
   top: 0;
