@@ -1075,6 +1075,41 @@ try {
             reply(['ok' => true, 'message' => 'Excused.']);
         }
 
+        // undo an excuse: the work goes back to what it would be without it,
+        // Missing if the deadline has already closed, otherwise still assigned
+        if ($action === 'unexcuse_work') {
+            if (!$isTeacher) {
+                reply(['ok' => false, 'message' => 'Only the class\'s teacher can undo an excuse.'], 403);
+            }
+            $taskId    = (int) ($in['task_id'] ?? 0);
+            $studentId = (int) ($in['student_id'] ?? 0);
+            $rows = fetch_all_rows(
+                $conn,
+                'SELECT cs.id, cs.status, ct.title, ct.closed_at, c.title AS class_title
+                 FROM classroom_submissions cs
+                 INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
+                 INNER JOIN classrooms c ON c.id = ct.classroom_id
+                 WHERE cs.task_id = ? AND cs.student_id = ? AND c.teacher_id = ? LIMIT 1',
+                'iii',
+                [$taskId, $studentId, $userId]
+            );
+            if (!$rows) {
+                reply(['ok' => false, 'message' => 'That work was not found in your class.'], 404);
+            }
+            if ($rows[0]['status'] !== 'excused') {
+                reply(['ok' => false, 'message' => 'This work is not excused.'], 400);
+            }
+            $back = $rows[0]['closed_at'] !== null ? 'missing' : 'assigned';
+            run_exec($conn, 'UPDATE classroom_submissions SET status = ? WHERE id = ?', 'si', [$back, (int) $rows[0]['id']]);
+            write_audit($conn, $userId, 'UNEXCUSE', 'classroom_submission', 'CSUB-' . $rows[0]['id'],
+                'Excuse removed from ' . $rows[0]['title'] . ' (now ' . $back . ')');
+            notify_users($conn, [$studentId], 'work_unexcused',
+                'Your excuse for ' . $rows[0]['title'] . ' was removed', $rows[0]['class_title'] . ' · ' .
+                ($back === 'missing' ? 'it counts as Missing again' : 'it counts toward your grade again'),
+                'student-classroom', $userId, 'classroom_submission', 'CSUB-' . $rows[0]['id']);
+            reply(['ok' => true, 'message' => 'Excuse removed.', 'status' => $back]);
+        }
+
         reply(['ok' => false, 'message' => 'Unknown action.'], 400);
     }
 

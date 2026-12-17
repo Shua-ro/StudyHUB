@@ -824,6 +824,8 @@
       body = '<span class="tcg-miss">Missing</span>';
     } else if (w.status === "excused") {
       body = '<span class="tcg-quiet">Excused</span>';
+      actions = menu("Actions for " + who,
+        menuItem('data-tc-unexcuse="' + esc(a.task_id + ":" + student.student_id) + '" data-tc-name="' + esc(student.name) + '"', "Undo excuse"));
     } else {
       body = '<span class="tcg-quiet">Not turned in yet</span>';
     }
@@ -1513,6 +1515,23 @@
             return post(TASK_API, { action: "excuse_work", task_id: Number(parts[0]), student_id: Number(parts[1]) }).then(function () {
               closeDialog();
               toast("Excused.");
+              syncOtherPages();
+              return loadAll();
+            });
+          }
+        );
+      }
+
+      if (el.hasAttribute("data-tc-unexcuse") && c) {
+        var uparts = el.getAttribute("data-tc-unexcuse").split(":");
+        return confirmDialog(
+          "Undo excuse for " + el.getAttribute("data-tc-name") + "?",
+          "The assignment counts toward their standing again. If the deadline has passed, it shows as Missing.",
+          "Undo excuse",
+          function () {
+            return post(TASK_API, { action: "unexcuse_work", task_id: Number(uparts[0]), student_id: Number(uparts[1]) }).then(function () {
+              closeDialog();
+              toast("Excuse removed.");
               syncOtherPages();
               return loadAll();
             });
