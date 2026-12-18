@@ -100,3 +100,48 @@
     inset: -14px -4px;
   }
 }
+
+/* Second pass (QA): rules in style.css beat the list above, so these repeat the
+   selectors with a leading "body" to win on specificity. */
+@media (max-width: 760px), (pointer: coarse) {
+  body td button,
+  body td .btn,
+  body .task-actions button,
+  body .log-tabs button,
+  body .tc-tabs button,
+  body .tc-tabs [role="tab"],
+  body .users-pagination button,
+  body #task-pagination button,
+  body #admin-qa-run,
+  body #class-join-form button,
+  body #ann-form button,
+  body .mf-undo-btn {
+    min-height: 44px !important;
+  }
+  body .mf-undo-btn { min-width: 44px; }
+  body .chart-table summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  /* the logo link: pad it, keep the mark where it is */
+  body .app-brand {
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+/* Undo toast: the Ctrl+Z hint only on wide screens with a keyboard */
+.mf-undo-key { display: none; }
+@media (min-width: 761px) and (pointer: fine) {
+  .mf-undo-key {
+    display: inline-block;
+    flex: none;
+    padding: 1px 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm, 4px);
+    color: var(--text-3);
+    font-size: 0.6875rem;
+    line-height: 1.4;
+  }
+}

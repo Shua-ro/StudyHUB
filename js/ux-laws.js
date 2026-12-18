@@ -80,3 +80,25 @@
     return promise;
   };
 })();
+
+// Log tabs: the markup has role=tab but no panel. The log table is the one panel for both tabs,
+// so point both tabs at it and keep its label on whichever tab is selected.
+(function () {
+  "use strict";
+  function setUp() {
+    var tabs = document.querySelector("#logs .log-tabs");
+    var panel = document.querySelector("#logs .table-wrapper");
+    if (!tabs || !panel) return;
+    panel.id = panel.id || "logs-panel";
+    panel.setAttribute("role", "tabpanel");
+    function sync() {
+      var sel = tabs.querySelector('[role="tab"][aria-selected="true"]');
+      tabs.querySelectorAll('[role="tab"]').forEach(function (t) { t.setAttribute("aria-controls", panel.id); });
+      if (sel && sel.id) panel.setAttribute("aria-labelledby", sel.id);
+    }
+    sync();
+    new MutationObserver(sync).observe(tabs, { attributes: true, attributeFilter: ["aria-selected"], subtree: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setUp);
+  else setUp();
+})();

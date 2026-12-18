@@ -15,6 +15,9 @@
   // ---------- 1. undo instead of a confirm dialog ----------
   var UNDO_MS = 5000;
   var pending = []; // { commit, done }
+  var visible = []; // entries whose toast is showing, newest last (Ctrl/Cmd+Z undoes the newest)
+  var isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "");
+  var KEY_LABEL = isMac ? "Cmd+Z" : "Ctrl+Z";
 
   function toastBox() { return document.getElementById("toast-container"); }
 
@@ -29,6 +32,8 @@
       clearTimeout(timer);
       var i = pending.indexOf(entry);
       if (i >= 0) pending.splice(i, 1);
+      var v = visible.indexOf(entry);
+      if (v >= 0) visible.splice(v, 1);
       if (run) run();
       if (toast) {
         toast.classList.remove("toast-show");
@@ -56,10 +61,19 @@
     btn.type = "button";
     btn.className = "mf-undo-btn";
     btn.textContent = "Undo";
+    // the name says what Undo does and which key does the same
+    btn.setAttribute("aria-label", "Undo: " + String(opts.message || "").replace(/\.$/, "") + ". Shortcut " + KEY_LABEL);
+    btn.setAttribute("aria-keyshortcuts", isMac ? "Meta+Z" : "Control+Z");
+    var hint = document.createElement("kbd");
+    hint.className = "mf-undo-key";
+    hint.setAttribute("aria-hidden", "true");   // already in the button name; shown on wide screens only
+    hint.textContent = KEY_LABEL;
     bar = document.createElement("i");
     bar.className = "mf-undo-bar";
     bar.setAttribute("aria-hidden", "true");
-    toast.append(msg, btn, bar);
+    toast.append(msg, hint, btn, bar);
+    entry.undo = function () { finish(function () { opts.restore(); }); };
+    visible.push(entry);
     box.appendChild(toast);
     requestAnimationFrame(function () { toast.classList.add("toast-show"); });
 
@@ -85,11 +99,20 @@
     toast.addEventListener("focusin", pause);
     toast.addEventListener("focusout", function () { if (!toast.matches(":hover")) resume(); });
 
-    btn.addEventListener("click", function () {
-      finish(function () { opts.restore(); });
-    });
+    btn.addEventListener("click", entry.undo);
     arm();
   }
+  // Ctrl/Cmd+Z while a toast is showing. Left alone in text fields (that is the field's own undo).
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "z" && e.key !== "Z") return;
+    if (!(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.defaultPrevented) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || (t.closest && t.closest("input, textarea, select, [contenteditable]")))) return;
+    var entry = visible[visible.length - 1];
+    if (!entry) return;
+    e.preventDefault();
+    entry.undo();
+  });
   motionUndo.flush = function () { pending.slice().forEach(function (e) { e.flush(); }); };
   window.motionUndo = motionUndo;
   window.motionUndoFlush = motionUndo.flush;
@@ -172,6 +195,11 @@
       var bottom = Math.max(0, p.height - Math.min(p.height, b.height));
       return from ? "inset(0px " + right + "px " + bottom + "px " + left + "px round 10px)" : "inset(0px 0px 0px 0px round 10px)";
     }
+    // keep aria-expanded in step with the form, whoever shows or hides it
+    toggle.setAttribute("aria-controls", panel.id);
+    function sync() { toggle.setAttribute("aria-expanded", String(!panel.hidden)); }
+    sync();
+    new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
     toggle.addEventListener("click", function () { fromButton = true; setTimeout(function () { fromButton = false; }, 50); }, true);
 
     new MutationObserver(function () {
@@ -196,6 +224,9 @@
       var bypass = false;
       cancel.addEventListener("click", function (e) {
         if (bypass) return;
+        // nothing to animate: let the app close the form itself (a nested cancel.click() from
+        // inside this handler is ignored by the browser, which left the form open before)
+        if (reduced() || !panel.animate || panel.hidden) return;
         e.stopImmediatePropagation(); e.preventDefault();
         collapse(function () { bypass = true; cancel.click(); bypass = false; });
       }, true);
