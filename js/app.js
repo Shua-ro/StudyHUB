@@ -5808,6 +5808,34 @@ function applyTheme(choice) {
   document.documentElement.setAttribute("data-theme", resolveTheme(choice));
 }
 
+// a theme picked in Settings opens as a circle from the option that was clicked.
+// the browser snapshots the old page, draws the new theme under it, and the
+// circle on the new snapshot grows until it covers the farthest corner
+function switchTheme(choice, originEl) {
+  const html = document.documentElement;
+  const changes = resolveTheme(choice) !== html.getAttribute("data-theme");
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!changes || calm || !document.startViewTransition || !originEl) {
+    applyTheme(choice);
+    return;
+  }
+  const r = originEl.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  html.classList.add("theme-wipe");
+  const t = document.startViewTransition(() => applyTheme(choice));
+  t.ready
+    .then(() => {
+      html.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] },
+        { duration: 500, easing: "cubic-bezier(.65,0,.35,1)", pseudoElement: "::view-transition-new(root)" },
+      );
+    })
+    .catch(() => {});
+  t.finished.finally(() => html.classList.remove("theme-wipe"));
+}
+
 const themeOptions = document.querySelectorAll('input[name="theme"]');
 
 if (themeOptions.length) {
@@ -5821,7 +5849,7 @@ if (themeOptions.length) {
     input.addEventListener("change", () => {
       if (!input.checked || !Object.hasOwn(THEME_CHOICES, input.value)) return;
       storeTheme(input.value);
-      applyTheme(input.value);
+      switchTheme(input.value, input.closest("label") || input);
       showMessage(`Theme set to ${THEME_CHOICES[input.value]}.`);
     });
   });

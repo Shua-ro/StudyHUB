@@ -41,3 +41,11 @@
   ::view-transition-old(*),
   ::view-transition-new(*) { animation: none !important; }
 }
+
+/* theme wipe (switchTheme in app.js): only while the theme is changing, the
+   default crossfade is turned off so the circle on the new snapshot does the reveal */
+html.theme-wipe::view-transition-old(root),
+html.theme-wipe::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
