@@ -46,6 +46,7 @@ function asset(string $path): string
     <link rel="stylesheet" href="<?= asset('css/motion-reveal.css') ?>" />
     <link rel="stylesheet" href="<?= asset('css/motion-tabs.css') ?>" />
     <link rel="stylesheet" href="<?= asset('css/motion-feedback.css') ?>" />
+    <link rel="stylesheet" href="<?= asset('css/ux-laws.css') ?>" />
     <script>
       /* set the theme before paint so it doesn't flash */
       (function () {
@@ -2209,6 +2210,7 @@ function asset(string $path): string
 
     <script src="<?= asset('js/auth.js') ?>" defer></script>
     <script src="<?= asset('js/motion-confirm.js') ?>" defer></script>
+    <script src="<?= asset('js/ux-laws.js') ?>" defer></script>
     <script src="<?= asset('js/app.js') ?>" defer></script>
     <script src="<?= asset('js/motion-reveal.js') ?>" defer></script>
     <script src="<?= asset('js/motion-tabs.js') ?>" defer></script>

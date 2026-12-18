@@ -1,0 +1,102 @@
+/* UX laws: Fitts (bigger / easier-to-hit targets) and Doherty (busy feedback).
+   Load after css/style.css. */
+
+/* ---------- Doherty: busy buttons (set by js/ux-laws.js) ---------- */
+[data-ux-hold] {
+  cursor: progress;
+}
+[data-ux-busy] {
+  opacity: 0.85;
+  pointer-events: none;
+}
+[data-ux-busy="text"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-left: 0.55em;
+  vertical-align: -0.12em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ux-spin 0.7s linear infinite;
+}
+@keyframes ux-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* no rotation: a static ellipsis says the same thing */
+  [data-ux-busy="text"]::after {
+    content: "…";
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    animation: none;
+  }
+}
+
+/* ---------- Fitts: touch targets (phones and coarse pointers) ---------- */
+@media (max-width: 760px), (pointer: coarse) {
+  /* ordinary controls: 44px tall */
+  .btn,
+  button.sc-act,
+  button.sc-title,
+  button.sh-hw-open,
+  button.sh-link,
+  .user-menu-item,
+  #focus-toggle,
+  #class-join-toggle,
+  #open-archives,
+  #schedule-actions-toggle,
+  #schedule-submit,
+  #note-submit,
+  #profile button,
+  #settings button,
+  .app-header summary.btn,
+  .tc-btn-sm,
+  .tt-btn,
+  .tt-textbtn,
+  #teacher-classroom .tc-icon-btn,
+  #teacher-classroom .tc-copy,
+  #teacher-classroom .tc-risk-link,
+  #teacher-classroom .tc-back,
+  #teacher-classroom .tcw-grade,
+  #teacher-classroom .tc-kebab:not(.tcg-c .tc-kebab),
+  #teacher-submissions button,
+  #files .files-view button,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select {
+    min-height: 44px !important;
+  }
+  #focus-toggle,
+  .app-header summary.btn,
+  #teacher-classroom .tc-icon-btn,
+  #teacher-classroom .tc-kebab:not(.tcg-c .tc-kebab) {
+    min-width: 44px;
+  }
+
+  /* inline text links and small chips: keep the look, grow the hit area */
+  .tt-link,
+  #teacher-dashboard .tt-seg button,
+  #teacher-classroom .tcg-seg button,
+  #teacher-classroom .tcg-grade,
+  #teacher-classroom .tcg-c .tc-kebab {
+    position: relative;
+  }
+  .tt-link::before,
+  #teacher-dashboard .tt-seg button::before,
+  #teacher-classroom .tcg-seg button::before,
+  #teacher-classroom .tcg-grade::before,
+  #teacher-classroom .tcg-c .tc-kebab::before {
+    content: "";
+    position: absolute;
+    inset: -12px -6px;   /* 20px tall chips become 44px to hit */
+  }
+  #teacher-classroom .tcg-c .tc-kebab::before {
+    inset: -9px;         /* 26px kebab -> 44px */
+  }
+  #teacher-classroom .tcg-grade::before {
+    inset: -14px -4px;
+  }
+}
