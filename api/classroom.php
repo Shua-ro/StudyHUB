@@ -2,7 +2,7 @@
 // classes: create/list/search/edit/delete, join by code, class posts.
 // class tasks + submissions are in classroom_tasks.php
 //   GET  ?q=word   search
-//   POST action = join_class | approve_join | decline_join | remove_student
+//   POST action = join_class | approve_join | decline_join | remove_student | set_grading
 //               | create_class | assign_teacher | update_class | delete_class | create_post | delete_post
 // joining with the code only asks to join: the class's teacher (or an admin) approves it first
 // like Google Classroom, a teacher creates their own classes and runs them (edit, post, assign work,
@@ -203,6 +203,12 @@ try {
         while ($row = mysqli_fetch_assoc($res)) {
             $classrooms[] = $row;
         }
+        // how each class is graded: mode, scale and its categories (with how many assignments use each)
+        $grading = class_grading($conn, array_column($classrooms, 'id'));
+        foreach ($classrooms as &$classroom) {
+            $classroom['grading'] = $grading[(int) $classroom['id']];
+        }
+        unset($classroom);
 
         $posts = [];
         try {
@@ -459,6 +465,81 @@ try {
 
         if (!$isStaff) {
             reply(['ok' => false, 'message' => 'Only teachers or admins can modify classrooms.'], 403);
+        }
+
+        // grading settings: only the class's own teacher (admins don't run a class's grading)
+        if ($action === 'set_grading') {
+            if ($role !== 'teacher') {
+                reply(['ok' => false, 'message' => "Only the class's teacher can change how it is graded."], 403);
+            }
+            $id = (int) ($in['id'] ?? 0);
+            $own = mysqli_prepare($conn, 'SELECT id, title FROM classrooms WHERE id = ? AND teacher_id = ?');
+            mysqli_stmt_bind_param($own, 'ii', $id, $userId);
+            mysqli_stmt_execute($own);
+            $class = mysqli_fetch_assoc(mysqli_stmt_get_result($own));
+            if (!$class) {
+                reply(['ok' => false, 'message' => 'Class not found or not yours.'], 404);
+            }
+            $clean = clean_grading($in);
+            if (!$clean['ok']) {
+                reply(['ok' => false, 'message' => $clean['message']], 400);
+            }
+
+            // existing ids are updated, new ones inserted, the ones left out are deleted
+            // (their assignments become uncategorized through the foreign key)
+            $stmt = mysqli_prepare($conn, 'SELECT id FROM grade_categories WHERE classroom_id = ?');
+            mysqli_stmt_bind_param($stmt, 'i', $id);
+            mysqli_stmt_execute($stmt);
+            $existing = array_map('intval', array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC), 'id'));
+            $keep = [];
+            foreach ($clean['categories'] as $cat) {
+                if ($cat['id'] !== null) {
+                    if (!in_array($cat['id'], $existing, true)) {
+                        reply(['ok' => false, 'message' => 'One of those categories is not in this class. Reload and try again.'], 400);
+                    }
+                    $keep[] = $cat['id'];
+                }
+            }
+
+            mysqli_begin_transaction($conn);
+            try {
+                $stmt = mysqli_prepare($conn, 'UPDATE classrooms SET grading_mode = ?, grade_scale = ? WHERE id = ?');
+                mysqli_stmt_bind_param($stmt, 'ssi', $clean['mode'], $clean['scale'], $id);
+                mysqli_stmt_execute($stmt);
+
+                $del = mysqli_prepare($conn, 'DELETE FROM grade_categories WHERE id = ? AND classroom_id = ?');
+                foreach (array_diff($existing, $keep) as $gone) {
+                    mysqli_stmt_bind_param($del, 'ii', $gone, $id);
+                    mysqli_stmt_execute($del);
+                }
+                // names are unique per class: park the kept ones so two categories can swap names
+                $park = mysqli_prepare($conn, "UPDATE grade_categories SET name = CONCAT('~', id) WHERE id = ? AND classroom_id = ?");
+                foreach ($keep as $kept) {
+                    mysqli_stmt_bind_param($park, 'ii', $kept, $id);
+                    mysqli_stmt_execute($park);
+                }
+                $upd = mysqli_prepare($conn, 'UPDATE grade_categories SET name = ?, weight = ?, position = ? WHERE id = ? AND classroom_id = ?');
+                $insert = mysqli_prepare($conn, 'INSERT INTO grade_categories (classroom_id, name, weight, position) VALUES (?, ?, ?, ?)');
+                foreach ($clean['categories'] as $cat) {
+                    if ($cat['id'] !== null) {
+                        mysqli_stmt_bind_param($upd, 'siiii', $cat['name'], $cat['weight'], $cat['position'], $cat['id'], $id);
+                        mysqli_stmt_execute($upd);
+                    } else {
+                        mysqli_stmt_bind_param($insert, 'isii', $id, $cat['name'], $cat['weight'], $cat['position']);
+                        mysqli_stmt_execute($insert);
+                    }
+                }
+                mysqli_commit($conn);
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                throw $e;
+            }
+
+            $summary = $clean['mode'] === 'weighted'
+                ? 'weighted: ' . implode(', ', array_map(fn ($c) => $c['name'] . ' ' . $c['weight'], $clean['categories']))
+                : 'simple average';
+            write_audit($conn, $userId, 'GRADING', 'classroom', 'CLASS-' . $id, $summary . ' · ' . $clean['scale']);
+            reply(['ok' => true, 'message' => 'Grading saved.', 'grading' => class_grading($conn, [$id])[$id]]);
         }
 
         // only a teacher creates a class, and it's always their own

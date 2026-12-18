@@ -77,7 +77,7 @@ function work_item(array $r): array
 
 const WORK_COLUMNS = 'cs.id AS submission_id, cs.status, cs.is_late, cs.days_late, cs.raw_score, cs.penalty_pct,
                       cs.score, cs.feedback, cs.submitted_at, cs.graded_at,
-                      ct.id AS task_id, ct.title, ct.due_at, ct.late_policy, ct.late_penalty_pct, ct.max_score, ct.closed_at,
+                      ct.id AS task_id, ct.title, ct.due_at, ct.late_policy, ct.late_penalty_pct, ct.max_score, ct.closed_at, ct.category_id,
                       c.id AS classroom_id, c.title AS class_title,
                       (SELECT COUNT(*) FROM grade_corrections g WHERE g.submission_id = cs.id) AS corrections,
                       (SELECT g.old_score FROM grade_corrections g WHERE g.submission_id = cs.id ORDER BY g.id LIMIT 1) AS original_score,
@@ -111,6 +111,7 @@ function student_view($conn, int $userId): array
          WHERE cs.student_id = ?
          ORDER BY ct.due_at IS NULL, ct.due_at', 'i', [$userId]);
 
+    $grading = class_grading($conn, array_column($classes, 'id'));
     $byClass = [];
     foreach ($work as $r) {
         $byClass[(int) $r['classroom_id']][] = $r;
@@ -120,7 +121,7 @@ function student_view($conn, int $userId): array
     $totals = ['due_soon' => 0, 'missing' => 0, 'returned' => 0, 'at_risk_classes' => 0];
     foreach ($classes as $c) {
         $rows = $byClass[(int) $c['id']] ?? [];
-        $standing = standing_from_rows($rows);
+        $standing = class_standing_for($rows, $grading[(int) $c['id']]);
         $dueSoon = $missing = $returned = $turnedIn = [];
         foreach ($rows as $r) {
             $item = work_item($r);
@@ -277,16 +278,25 @@ function class_view($conn, array $user, int $classId): array
     $class = rows($conn,
         'SELECT c.id, c.title, c.subject, c.section, c.term, c.class_code, u.display_name AS teacher_name
          FROM classrooms c LEFT JOIN users u ON u.id = c.teacher_id WHERE c.id = ?', 'i', [$classId])[0];
-    $assignments = array_map(fn ($r) => [
+    $grading = class_grading($conn, [$classId])[$classId];
+    $categoryNames = array_column($grading['categories'], 'name', 'id');
+    $uncategorized = 0;
+    $assignments = array_map(function ($r) use ($categoryNames, &$uncategorized) {
+        $cid = $r['category_id'] === null ? null : (int) $r['category_id'];
+        $uncategorized += $cid === null ? 1 : 0;
+        return [
         'task_id'     => (int) $r['id'],
+        'category_id'   => $cid,
+        'category_name' => $cid === null ? null : ($categoryNames[$cid] ?? null),
         'title'       => $r['title'],
         'due_at'      => $r['due_at'],
         'late_policy' => $r['late_policy'],
         'late_penalty_pct' => (int) $r['late_penalty_pct'],
         'max_score'   => (float) $r['max_score'],
         'closed'      => $r['closed_at'] !== null,
-    ], rows($conn,
-        'SELECT id, title, due_at, late_policy, late_penalty_pct, max_score, closed_at
+        ];
+    }, rows($conn,
+        'SELECT id, title, due_at, late_policy, late_penalty_pct, max_score, closed_at, category_id
          FROM classroom_tasks WHERE classroom_id = ? ORDER BY due_at IS NULL, due_at, id', 'i', [$classId]));
 
     $cells = [];
@@ -303,7 +313,8 @@ function class_view($conn, array $user, int $classId): array
     foreach (class_standings($conn, $classId) as $s) {
         $students[] = $s + ['work' => (object) ($cells[$s['student_id']] ?? [])];
     }
-    return ['class' => $class, 'assignments' => $assignments, 'students' => $students];
+    return ['class' => $class, 'assignments' => $assignments, 'students' => $students,
+        'grading' => $grading, 'uncategorized_tasks' => $uncategorized];
 }
 
 // the Students page: one row per student per class, never merged across classes.
@@ -373,6 +384,10 @@ function roster_view($conn, array $user): array
                 'email'        => $emails[$sid] ?? '',
                 'classroom_id' => $cid,
                 'average'      => $s['average'],
+                'mode'         => $s['mode'],
+                'partial'      => $s['partial'],
+                'scale'        => $s['scale'],
+                'college'      => $s['college'],
                 'missing'      => (int) $s['missing'],
                 'late'         => (int) $s['late'],
                 'pending'      => (int) $s['pending'],

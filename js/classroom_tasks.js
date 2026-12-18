@@ -1367,21 +1367,37 @@
     if (cls && taskState.studentStanding) {
       var st = taskState.studentStanding[String(cls.id)];
       if (st) {
-        var avg = st.standing.average;
+        var sd = st.standing;
+        var avg = sd.average;
         var risk = st.at_risk.length > 0;
+        var college = sd.college || st.college || null;
+        var partial = sd.mode === "weighted" && sd.partial && avg != null;
         gradeHtml =
           '<section class="sc-side-block"><h3 class="sc-side-title">Your grade</h3><div class="sc-card' + (risk ? " is-risk" : "") + '">' +
-          '<div class="sc-grade-row"><span>' + (avg == null ? "No grades yet" : "Average") + "</span>" +
-          "<strong>" + (avg == null ? "" : escapeHtml(avg) + "%" + (risk ? ", at risk" : "")) + "</strong></div>" +
+          '<div class="sc-grade-row"><span>' + (avg == null ? "No grades yet" : (partial ? "Average so far" : "Average")) + "</span>" +
+          "<strong>" + (avg == null ? "" : escapeHtml(avg) + "%" + (college ? " · " + escapeHtml(college) : "") + (risk ? ", at risk" : "")) + "</strong></div>" +
           '<div class="sc-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, avg || 0)) + '%"></i></div>' +
           '<p class="sc-note">' + escapeHtml(risk ? st.at_risk.join(". ") + "." : avg == null
             ? "Your average shows here once your teacher returns grades."
-            : "Counts graded work, and missing work as 0.") + "</p></div></section>";
+            : sd.mode === "weighted" ? "Each category counts for its share. Missing work counts as 0." : "Counts graded work, and missing work as 0.") + "</p>" +
+          gradeBreakdown(sd) + "</div></section>";
       }
     }
     el.innerHTML =
       '<section class="sc-side-block"><h3 class="sc-side-title">' + (cls ? "Posts" : "Latest posts") + "</h3>" + postsHtml + "</section>" +
       gradeHtml;
+  }
+
+  // the per-category list behind a weighted standing, folded away so the card stays quiet
+  function gradeBreakdown(sd) {
+    if (!sd || sd.mode !== "weighted" || !Array.isArray(sd.categories) || !sd.categories.length) return "";
+    var rows = sd.categories.map(function (k) {
+      return '<li><span class="gr-s-name">' + escapeHtml(k.name) + '</span><span class="gr-s-w">' + escapeHtml(k.weight) + "%</span>" +
+        '<span class="gr-s-avg">' + (k.average == null ? "—" : escapeHtml(Math.round(Number(k.average) * 10) / 10) + "%") + "</span></li>";
+    }).join("");
+    var foot = sd.partial ? '<p class="gr-s-note">Some categories have no grades yet, so this is your standing so far.</p>' : "";
+    return '<details class="gr-s"><summary>How this is calculated</summary>' +
+      '<ul class="gr-s-list" aria-label="Grade by category">' + rows + "</ul>" + foot + "</details>";
   }
 
   function loadStudentStanding() {

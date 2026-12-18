@@ -177,6 +177,8 @@ CREATE TABLE IF NOT EXISTS classrooms (
   section     VARCHAR(60)     NULL,
   term        VARCHAR(40)     NULL,
   created_by  BIGINT UNSIGNED NULL,   -- the admin who set the class up
+  grading_mode ENUM('average','weighted') NOT NULL DEFAULT 'average',   -- simple average, or weighted by category
+  grade_scale  ENUM('percent','college') NOT NULL DEFAULT 'percent',    -- 'college' also shows the 1.0-5.0 equivalent
   created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -184,6 +186,19 @@ CREATE TABLE IF NOT EXISTS classrooms (
   KEY idx_classrooms_teacher (teacher_id),
   CONSTRAINT fk_classrooms_teacher FOREIGN KEY (teacher_id)
     REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- a weighted class's grade categories (Labs 60, Quizzes 40, ...); a weighted class's weights total 100
+CREATE TABLE IF NOT EXISTS grade_categories (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  classroom_id  BIGINT UNSIGNED NOT NULL,
+  name          VARCHAR(40)     NOT NULL,
+  weight        TINYINT UNSIGNED NOT NULL,   -- 1-100
+  position      TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_gcat_class_name (classroom_id, name),
+  CONSTRAINT fk_gcat_classroom FOREIGN KEY (classroom_id)
+    REFERENCES classrooms (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS classroom_members (
@@ -219,6 +234,7 @@ CREATE TABLE IF NOT EXISTS classroom_posts (
 CREATE TABLE IF NOT EXISTS classroom_tasks (
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   classroom_id  BIGINT UNSIGNED NOT NULL,
+  category_id   BIGINT UNSIGNED NULL,       -- the grade category it counts in (weighted classes)
   teacher_id    BIGINT UNSIGNED NOT NULL,
   title         VARCHAR(150)    NOT NULL,
   description   TEXT            NOT NULL,
@@ -234,8 +250,11 @@ CREATE TABLE IF NOT EXISTS classroom_tasks (
   KEY idx_ctasks_classroom (classroom_id),
   KEY idx_ctasks_teacher (teacher_id),
   KEY idx_ctasks_open_due (closed_at, due_at),
+  KEY idx_ctasks_category (category_id),
   CONSTRAINT fk_ctasks_classroom FOREIGN KEY (classroom_id)
     REFERENCES classrooms (id) ON DELETE CASCADE,
+  CONSTRAINT fk_ctasks_category FOREIGN KEY (category_id)
+    REFERENCES grade_categories (id) ON DELETE SET NULL,
   CONSTRAINT fk_ctasks_teacher FOREIGN KEY (teacher_id)
     REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

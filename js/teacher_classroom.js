@@ -462,6 +462,7 @@
       (c.teacher_name ? "<span>" + esc(c.teacher_name) + "</span>" : "") +
       '<span class="tc-stats" id="tc-figs"></span>' +
       '<button type="button" class="btn tc-btn-sm tc-edit" data-tc-edit-class>Edit class</button>' +
+      '<button type="button" class="btn tc-btn-sm tc-edit gr-open" data-tc-grading>Grading</button>' +
       "</div></div>";
 
     if (!gbFor(c.id)) state.gb = null;   // another class's numbers
@@ -509,6 +510,7 @@
       '    <div class="tc-field"><label for="tc-task-max">Points</label>' +
       '      <input id="tc-task-max" name="max_score" type="number" min="1" max="1000" step="1" value="100" required /></div>' +
       latePolicyFields("tc-task", { late_policy: "penalty", late_penalty_pct: 10 }) +
+      categoryField("tc-task", c, null) +
       '    <div class="tc-field tc-field--full"><label for="tc-task-desc">Instructions</label>' +
       '      <textarea id="tc-task-desc" name="description" rows="4" required placeholder="What should students submit?"></textarea></div>' +
       '    <div class="tc-field tc-field--full"><span class="tc-label" id="tc-task-files-label">Files for students <span class="tc-optional">optional</span></span>' +
@@ -852,11 +854,43 @@
     return when + " · " + rule;
   }
 
+  // the category of a gradebook column: from the column itself, else its task, else the class's list
+  function categoryNameOf(a, grading) {
+    if (a.category_name) return a.category_name;
+    var id = a.category_id;
+    if (id == null) {
+      var t = state.tasks.filter(function (x) { return String(x.id) === String(a.task_id); })[0];
+      if (t) { if (t.category_name) return t.category_name; id = t.category_id; }
+    }
+    var hit = id == null ? null : grading.categories.filter(function (k) { return String(k.id) === String(id); })[0];
+    return hit ? hit.name : "";
+  }
+
+  // hover text for a standing: each category's average
+  function standTip(s) {
+    if (s.mode !== "weighted" || !Array.isArray(s.categories) || !s.categories.length) return "";
+    var tip = s.categories.map(function (k) {
+      return k.name + " (" + k.weight + "%): " + (k.average == null ? "nothing yet" : fmt(k.average) + "%");
+    }).join("\n");
+    return ' title="' + esc(tip) + '"';
+  }
+
   function gradebookHtml(data) {
     var atRisk = data.students.filter(function (s) { return s.at_risk.length; }).length;
+    var grading = gradingOf(data.grading ? data : findClass(data.class && data.class.id));
+    var weighted = grading.mode === "weighted";
     var cols = data.assignments.map(function (a) {
-      return '<th scope="col" class="tcg-col"><span class="tcg-col-title">' + esc(a.title) + "</span><small>" + esc(columnNote(a)) + "</small></th>";
+      var cat = weighted ? categoryNameOf(a, grading) : "";
+      return '<th scope="col" class="tcg-col"><span class="tcg-col-title">' + esc(a.title) + "</span>" +
+        (weighted ? '<small class="gr-col-cat' + (cat ? "" : " is-none") + '">' + esc(cat || "No category") + "</small>" : "") +
+        "<small>" + esc(columnNote(a)) + "</small></th>";
     }).join("");
+    var uncat = weighted ? Number(data.uncategorized_tasks || 0) : 0;
+    var warn = uncat > 0
+      ? '<p class="gr-warn" role="status">' + (uncat === 1
+          ? "1 assignment has no category, so it doesn't count. Edit it to pick one."
+          : uncat + " assignments have no category, so they don't count. Edit them to pick one.") + "</p>"
+      : "";
 
     var rows = data.students.map(function (s) {
       // why they're at risk is in the tooltip and for screen readers
@@ -869,7 +903,7 @@
       return (
         '<tr data-risk="' + (s.at_risk.length ? "1" : "0") + '" data-missing="' + (s.missing ? "1" : "0") + '">' +
         '<th scope="row" class="tcg-who"><div class="tcg-who-in">' + avatar(s.name) + "<div><b>" + esc(s.name) + "</b> " + risk +
-        '<div class="tcg-stand">' + bar + "<span>" + (avg == null ? "No grades yet" : esc(fmt(avg)) + "%") +
+        '<div class="tcg-stand">' + bar + "<span" + standTip(s) + ">" + (avg == null ? "No grades yet" : esc(fmt(avg)) + "%" + (s.college ? " · " + esc(s.college) : "")) +
         (s.missing ? " · " + s.missing + " missing" : "") + "</span></div></div></div></th>" +
         data.assignments.map(function (a) { return gradebookCell(s.work[a.task_id], a, s); }).join("") +
         "</tr>"
@@ -895,6 +929,7 @@
       return '<button type="button" data-tc-filter="' + key + '" aria-pressed="' + (state.gbFilter === key ? "true" : "false") + '">' + label + "</button>";
     };
     return (
+      warn +
       '<div class="tcg-tools">' +
       '<div class="tcg-seg" role="group" aria-label="Filter students">' +
       seg("all", "All students") + seg("risk", "At risk · " + atRisk) + seg("missing", "Has missing work") + "</div>" +
@@ -902,7 +937,7 @@
       "</div>" +
       '<div class="tc-panel-box tcg-panel"><div class="tcg-scroll"><table class="tcg-table">' +
       '<caption class="sr-only">Gradebook for ' + esc(data.class.title) + "</caption>" +
-      '<thead><tr><th scope="col" class="tcg-corner" title="Standing = average of graded and missing work">Student</th>' + cols + "</tr></thead>" +
+      '<thead><tr><th scope="col" class="tcg-corner" title="' + (weighted ? "Standing = weighted average of the categories" : "Standing = average of graded and missing work") + '">Student</th>' + cols + "</tr></thead>" +
       "<tbody>" + rows + '<tr class="tcg-empty" hidden><td colspan="' + (data.assignments.length + 1) + '">No students match this filter.</td></tr></tbody>' +
       '<tfoot><tr><th scope="row" class="tcg-foot-label">Class average</th>' + foot + "</tr></tfoot>" +
       "</table></div></div>"
@@ -1100,6 +1135,10 @@
     if (!data.due_at) return fieldError(form, f.due_at, "Set a deadline. Work not turned in by then is marked Missing.");
     if (!(Number(data.max_score) >= 1)) return fieldError(form, f.max_score, "Points must be at least 1.");
     if (!data.description) return fieldError(form, f.description, "Add instructions so students know what to submit.");
+    if (f.category_id) {
+      if (!f.category_id.value) return fieldError(form, f.category_id, "Pick a category. This class is graded by category.");
+      data.category_id = Number(f.category_id.value);
+    }
     formError(form, "");
     var files = state.taskFiles ? state.taskFiles.files() : [];
     var request;
@@ -1223,6 +1262,186 @@
     });
   }
 
+  // grading: how a class turns grades into a standing (simple average or weighted by category)
+
+  var GRADING_PRESETS = [
+    { label: "Class standing 60 / Major exams 40", rows: [["Class standing", 60], ["Major exams", 40]] },
+    { label: "Quizzes 30 / Participation 10 / Projects 20 / Major exam 40", rows: [["Quizzes", 30], ["Participation", 10], ["Projects", 20], ["Major exam", 40]] },
+    { label: "Written works 30 / Performance tasks 50 / Quarterly assessment 20", rows: [["Written works", 30], ["Performance tasks", 50], ["Quarterly assessment", 20]] }
+  ];
+  var MAX_CATEGORIES = 8;
+
+  // a class that hasn't got the field yet (older server) is a simple average
+  function gradingOf(c) {
+    var g = c && c.grading;
+    return {
+      mode: g && g.mode === "weighted" ? "weighted" : "average",
+      scale: g && g.scale === "college" ? "college" : "percent",
+      categories: g && Array.isArray(g.categories) ? g.categories : []
+    };
+  }
+
+  // the Category select on the assignment forms: only for a weighted class
+  function categoryField(prefix, c, selected) {
+    var g = gradingOf(c);
+    if (g.mode !== "weighted" || !g.categories.length) return "";
+    var opts = '<option value="">Choose a category</option>' + g.categories.map(function (k) {
+      return '<option value="' + esc(k.id) + '"' + (selected != null && String(selected) === String(k.id) ? " selected" : "") + ">" +
+        esc(k.name) + " (" + esc(k.weight) + "%)</option>";
+    }).join("");
+    return '<div class="tc-field"><label for="' + prefix + '-cat">Category</label>' +
+      '<select id="' + prefix + '-cat" name="category_id" required>' + opts + "</select></div>";
+  }
+
+  function gradingDialog(c) {
+    var g = gradingOf(c);
+    var mode = g.mode;
+    var scale = g.scale;
+    var rows = g.categories.map(function (k) {
+      return { id: k.id, name: k.name, weight: k.weight, tasks: Number(k.task_count || 0) };
+    });
+    if (!rows.length) rows = [{ id: null, name: "", weight: "", tasks: 0 }];
+
+    function total() {
+      return rows.reduce(function (sum, r) { return sum + (Number(r.weight) || 0); }, 0);
+    }
+
+    function rowsHtml() {
+      return rows.map(function (r, i) {
+        return '<div class="gr-row">' +
+          '<label class="sr-only" for="gr-name-' + i + '">Category ' + (i + 1) + " name</label>" +
+          '<input id="gr-name-' + i + '" class="gr-name" data-gr-name="' + i + '" maxlength="40" placeholder="e.g. Quizzes" value="' + esc(r.name) + '" />' +
+          '<label class="sr-only" for="gr-weight-' + i + '">Category ' + (i + 1) + " weight in percent</label>" +
+          '<span class="gr-weight"><input id="gr-weight-' + i + '" data-gr-weight="' + i + '" type="number" inputmode="numeric" min="1" max="100" step="1" value="' + esc(r.weight) + '" /><span aria-hidden="true">%</span></span>' +
+          '<button type="button" class="gr-remove" data-gr-remove="' + i + '" aria-label="Remove ' + esc(r.name || "category " + (i + 1)) + '"' +
+          (r.tasks ? ' title="' + esc(plural(r.tasks, "assignment") + " will have no category") + '"' : "") + ">Remove</button>" +
+          "</div>";
+      }).join("");
+    }
+
+    function totalHtml() {
+      var t = total();
+      return t === 100 ? "Total: 100%" : "Total: " + t + "%. It needs to be 100%.";
+    }
+
+    function paintTotal() {
+      var el = $("gr-total");
+      if (!el) return;
+      el.textContent = totalHtml();
+      el.classList.toggle("is-error", total() !== 100);
+    }
+
+    function paint() {
+      $("gr-rows").innerHTML = rowsHtml();
+      $("gr-add").hidden = rows.length >= MAX_CATEGORIES;
+      paintTotal();
+    }
+
+    function setMode(m) {
+      mode = m;
+      $("gr-weighted").hidden = m !== "weighted";
+      if (m === "weighted") { var first = $("gr-name-0"); if (first && !first.value) first.focus(); }
+    }
+
+    openDialog({
+      title: "Grading",
+      subtitle: c.title,
+      saveLabel: "Save grading",
+      fieldsHtml:
+        '<div class="gr tc-field--full">' +
+        '<fieldset class="gr-set"><legend>How is the standing worked out?</legend>' +
+        '<label class="gr-choice"><input type="radio" name="gr-mode" value="average"' + (mode === "average" ? " checked" : "") + ' /><span><b>Simple average</b><small>Every assignment counts the same, by its percentage.</small></span></label>' +
+        '<label class="gr-choice"><input type="radio" name="gr-mode" value="weighted"' + (mode === "weighted" ? " checked" : "") + ' /><span><b>Weighted by category (your own %)</b><small>Make your own categories and set how much each counts, like Quizzes 20 / Recitation 10 / Projects 30 / Major exams 40.</small></span></label>' +
+        "</fieldset>" +
+        '<div id="gr-weighted"' + (mode === "weighted" ? "" : " hidden") + ">" +
+        '<p class="gr-help">Type your categories and their percentages. They need to add up to 100%.</p>' +
+        '<div class="gr-head" aria-hidden="true"><span>Category</span><span>Weight</span><span></span></div>' +
+        '<div id="gr-rows"></div>' +
+        '<div class="gr-foot"><button type="button" class="btn tc-btn-sm" id="gr-add" data-gr-add>Add category</button>' +
+        '<span id="gr-total" class="gr-total" role="status"></span></div>' +
+        '<div class="gr-presets" role="group" aria-label="Fill in a common split">' +
+        '<span class="gr-presets-label">Or fill in a common split (you can still change the numbers)</span>' +
+        GRADING_PRESETS.map(function (p, i) { return '<button type="button" class="gr-preset" data-gr-preset="' + i + '">' + esc(p.label) + "</button>"; }).join("") +
+        "</div>" +
+        '<p class="gr-help">Missing work counts as 0 in its category. Excused work doesn\'t count. Categories with nothing graded yet are skipped until they have work.</p>' +
+        "</div>" +
+        '<fieldset class="gr-set"><legend>Scale</legend>' +
+        '<label class="gr-choice"><input type="radio" name="gr-scale" value="percent"' + (scale === "percent" ? " checked" : "") + ' /><span><b>Percentage</b></span></label>' +
+        '<label class="gr-choice"><input type="radio" name="gr-scale" value="college"' + (scale === "college" ? " checked" : "") + ' /><span><b>Also show college 1.0–5.0</b><small>Shown next to the percentage. 75% is 3.00; below 75% is 5.00.</small></span></label>' +
+        "</fieldset></div>",
+      onSave: function () {
+        var cats = [];
+        if (mode === "weighted") {
+          var seen = {};
+          for (var i = 0; i < rows.length; i++) {
+            var name = String(rows[i].name).trim();
+            var w = Number(rows[i].weight);
+            if (!name) return dialogFail("Give every category a name, or remove the empty row.");
+            if (seen[name.toLowerCase()]) return dialogFail("Two categories are named " + name + ". Names must be different.");
+            if (!Number.isInteger(w) || w < 1 || w > 100) return dialogFail(name + " needs a whole-number weight from 1 to 100.");
+            seen[name.toLowerCase()] = true;
+          }
+          if (total() !== 100) return dialogFail("The weights total " + total() + "%. They need to total 100%.");
+        }
+        rows.forEach(function (r) {
+          var name = String(r.name).trim();
+          if (!name || !Number(r.weight)) return;   // an unused blank row in simple-average mode
+          var k = { name: name, weight: Number(r.weight) };
+          if (r.id) k.id = Number(r.id);
+          cats.push(k);
+        });
+        return post(CLASS_API, { action: "set_grading", id: Number(c.id), mode: mode, scale: scale, categories: cats })
+          .then(function (data) {
+            closeDialog();
+            toast(data.message || "Grading saved.");
+            syncOtherPages();
+            return loadAll();
+          });
+      }
+    });
+
+    paint();
+    var box = $("tc-dialog-fields").querySelector(".gr");   // rebuilt on every open, so no listeners pile up
+    box.addEventListener("input", function (e) {
+      var n = e.target.getAttribute("data-gr-name");
+      var w = e.target.getAttribute("data-gr-weight");
+      if (n != null) rows[Number(n)].name = e.target.value;
+      if (w != null) { rows[Number(w)].weight = e.target.value; paintTotal(); }
+    });
+    box.addEventListener("change", function (e) {
+      if (e.target.name === "gr-mode") setMode(e.target.value);
+      if (e.target.name === "gr-scale") scale = e.target.value;
+    });
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b || !box.contains(b)) return;
+      if (b.hasAttribute("data-gr-add")) {
+        if (rows.length >= MAX_CATEGORIES) return;
+        rows.push({ id: null, name: "", weight: "", tasks: 0 });
+        paint();
+        var last = $("gr-name-" + (rows.length - 1));
+        if (last) last.focus();
+      } else if (b.hasAttribute("data-gr-remove")) {
+        var at = Number(b.getAttribute("data-gr-remove"));
+        rows.splice(at, 1);
+        if (!rows.length) rows.push({ id: null, name: "", weight: "", tasks: 0 });
+        paint();
+        var next = $("gr-name-" + Math.min(at, rows.length - 1));
+        if (next) next.focus();
+      } else if (b.hasAttribute("data-gr-preset")) {
+        var preset = GRADING_PRESETS[Number(b.getAttribute("data-gr-preset"))];
+        // a category with the same name keeps its id, so its assignments stay in it
+        var old = {};
+        rows.forEach(function (r) { if (r.id) old[String(r.name).trim().toLowerCase()] = r; });
+        rows = preset.rows.map(function (p) {
+          var prev = old[p[0].toLowerCase()];
+          return { id: prev ? prev.id : null, name: p[0], weight: p[1], tasks: prev ? prev.tasks : 0 };
+        });
+        paint();
+      }
+    });
+  }
+
   // edit a posted task: details, keep or remove its files, add new ones
   function editTaskDialog(t) {
     var removed = [];
@@ -1249,6 +1468,7 @@
         '<div class="tc-field"><label for="tc-e-max">Points</label>' +
         '<input id="tc-e-max" type="number" min="1" max="1000" step="1" required value="' + esc(String(Number(t.max_score) || 100)) + '" /></div>' +
         latePolicyFields("tc-e", t) +
+        categoryField("tc-e", findClass(t.classroom_id), t.category_id) +
         '<div class="tc-field tc-field--full"><label for="tc-e-desc">Instructions</label>' +
         '<textarea id="tc-e-desc" rows="4" required>' + esc(t.description) + "</textarea></div>" +
         (files.length
@@ -1266,6 +1486,7 @@
         if (!$("tc-e-due").value) return dialogFail("Set a deadline.");
         if (!(Number(maxScore) >= 1)) return dialogFail("Points must be at least 1.");
         if (!description) return dialogFail("Add instructions so students know what to submit.");
+        if ($("tc-e-cat") && !$("tc-e-cat").value) return dialogFail("Pick a category. This class is graded by category.");
 
         var data = {
           action: "update_task",
@@ -1277,6 +1498,7 @@
           max_score: maxScore,
           description: description
         };
+        if ($("tc-e-cat")) data.category_id = Number($("tc-e-cat").value);
         var added = picker ? picker.files() : [];
         var request;
         if (added.length) {
@@ -1414,6 +1636,7 @@
       if (el.hasAttribute("data-tc-dialog-close")) return closeDialog();
 
       if (el.hasAttribute("data-tc-edit-class") && c) return editClassDialog(c);
+      if (el.hasAttribute("data-tc-grading") && c) return gradingDialog(c);
 
       if (el.hasAttribute("data-tc-delete-class") && c) {
         return confirmDialog(

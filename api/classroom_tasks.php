@@ -122,6 +122,25 @@ function read_deadline_input(array $in): array
     return [$dueAt, $dueAt === null ? null : substr($dueAt, 0, 10), $policy, $pct];
 }
 
+// the grade category from the teacher's form: null (none), or one of this class's own categories.
+// anything else replies 400
+function read_category_id($conn, array $in, int $classroomId): ?int
+{
+    $value = $in['category_id'] ?? null;
+    if ($value === null || $value === '' || $value === 'null') {
+        return null;
+    }
+    if (!is_numeric($value) || (int) $value <= 0 || (string) (int) $value !== trim((string) $value)) {
+        reply(['ok' => false, 'message' => 'Choose one of this class\'s grade categories.'], 400);
+    }
+    $found = fetch_all_rows($conn, 'SELECT id FROM grade_categories WHERE id = ? AND classroom_id = ? LIMIT 1',
+        'ii', [(int) $value, $classroomId]);
+    if (!$found) {
+        reply(['ok' => false, 'message' => 'That grade category is not in this class.'], 400);
+    }
+    return (int) $value;
+}
+
 // "Due Dec 18, 5:00 PM · late work loses 10% a day" for notifications
 function deadline_text(?string $dueAt, string $policy, int $pct): string
 {
@@ -442,6 +461,20 @@ try {
             unset($row);
         }
 
+        // which grade category each task is in
+        $categoryNames = [];
+        $categoryIds = array_values(array_unique(array_map('intval', array_filter(array_column($tasks, 'category_id')))));
+        if ($categoryIds) {
+            foreach (fetch_all_rows($conn, 'SELECT id, name FROM grade_categories WHERE id IN (' . implode(',', $categoryIds) . ')') as $g) {
+                $categoryNames[(int) $g['id']] = $g['name'];
+            }
+        }
+        foreach ($tasks as &$row) {
+            $row['category_id'] = $row['category_id'] === null ? null : (int) $row['category_id'];
+            $row['category_name'] = $row['category_id'] === null ? null : ($categoryNames[$row['category_id']] ?? null);
+        }
+        unset($row);
+
         // what the teacher attached to each task (instructions, worksheets, slides)
         $filesByTask = files_for_tasks($conn, array_column($tasks, 'id'));
         foreach ($tasks as &$row) {
@@ -532,6 +565,7 @@ try {
             if (empty($ownRows)) {
                 reply(['ok' => false, 'message' => 'You can only assign tasks to your own classes.'], 403);
             }
+            $categoryId = read_category_id($conn, $in, $classroomId);
 
             // the task and its files together: a failed upload doesn't leave a task without them
             ensure_task_files_table($conn);
@@ -541,10 +575,10 @@ try {
                 $ins = run_exec(
                     $conn,
                     'INSERT INTO classroom_tasks (classroom_id, teacher_id, title, description, due_date, due_at,
-                                                  late_policy, late_penalty_pct, max_score)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    'iisssssid',
-                    [$classroomId, $userId, $title, $description, $dueDate, $dueAt, $latePolicy, $penaltyPct, $maxScore]
+                                                  late_policy, late_penalty_pct, max_score, category_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    'iisssssidi',
+                    [$classroomId, $userId, $title, $description, $dueDate, $dueAt, $latePolicy, $penaltyPct, $maxScore, $categoryId]
                 );
                 $newId = (int) $ins['insert_id'];
                 create_assignment_rows($conn, $newId);   // every enrolled student now has it as Assigned
@@ -605,7 +639,7 @@ try {
             $found = fetch_all_rows(
                 $conn,
                 'SELECT ct.id, ct.classroom_id, ct.title, ct.description, ct.due_at, ct.late_policy,
-                        ct.late_penalty_pct, c.title AS class_title
+                        ct.late_penalty_pct, ct.category_id, c.title AS class_title
                  FROM classroom_tasks ct INNER JOIN classrooms c ON c.id = ct.classroom_id
                  WHERE ct.id = ? AND c.teacher_id = ? LIMIT 1',
                 'ii',
@@ -615,6 +649,10 @@ try {
                 reply(['ok' => false, 'message' => 'Task not found or not owned by you.'], 404);
             }
             $old = $found[0];
+            // no category_id in the request leaves the task's category as it is
+            $categoryId = array_key_exists('category_id', $in)
+                ? read_category_id($conn, $in, (int) $old['classroom_id'])
+                : ($old['category_id'] === null ? null : (int) $old['category_id']);
             // the form works in minutes: 23:59 for an old 23:59:59 deadline is the same deadline
             if ($dueAt !== null && $old['due_at'] !== null && substr($dueAt, 0, 16) === substr($old['due_at'], 0, 16)) {
                 $dueAt = $old['due_at'];
@@ -668,10 +706,11 @@ try {
                 run_exec(
                     $conn,
                     'UPDATE classroom_tasks
-                     SET title = ?, description = ?, due_date = ?, due_at = ?, late_policy = ?, late_penalty_pct = ?, max_score = ?
+                     SET title = ?, description = ?, due_date = ?, due_at = ?, late_policy = ?, late_penalty_pct = ?, max_score = ?,
+                         category_id = ?
                      WHERE id = ?',
-                    'sssssidi',
-                    [$title, $description, $dueDate, $dueAt, $latePolicy, $penaltyPct, $maxScore, $taskId]
+                    'sssssidii',
+                    [$title, $description, $dueDate, $dueAt, $latePolicy, $penaltyPct, $maxScore, $categoryId, $taskId]
                 );
                 // a later deadline reopens a closed assignment: missing work becomes assigned again.
                 // an earlier one that has already passed is closed by the next sweep

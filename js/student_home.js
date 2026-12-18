@@ -196,7 +196,9 @@
       var avg = c.standing.average;
       var risk = c.at_risk.length > 0;
       anyRisk = anyRisk || risk;
-      var value = avg == null ? "No grades yet" : esc(avg) + "%" + (risk ? ", at risk" : "");
+      var college = c.standing.college || c.college || "";
+      var sofar = c.standing.mode === "weighted" && c.standing.partial && avg != null ? " so far" : "";
+      var value = avg == null ? "No grades yet" : esc(avg) + "%" + (college ? " · " + esc(college) : "") + sofar + (risk ? ", at risk" : "");
       return (
         '<div class="sh-bar-row' + (risk ? " is-risk" : "") + '"' + (risk ? ' title="' + esc(c.at_risk.join(". ")) + '"' : "") + ">" +
         '<div class="sh-bar-label"><span>' + esc(c.title) + "</span><span>" + value + "</span></div>" +

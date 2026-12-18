@@ -47,6 +47,7 @@ function asset(string $path): string
     <link rel="stylesheet" href="<?= asset('css/motion-tabs.css') ?>" />
     <link rel="stylesheet" href="<?= asset('css/motion-feedback.css') ?>" />
     <link rel="stylesheet" href="<?= asset('css/ux-laws.css') ?>" />
+    <link rel="stylesheet" href="<?= asset('css/grading.css') ?>" />
     <script>
       /* set the theme before paint so it doesn't flash */
       (function () {

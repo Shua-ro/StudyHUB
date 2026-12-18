@@ -7,7 +7,7 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/assignment_rules.php';
 
-const CLASS_RULES_SCHEMA_VERSION = '3';   // 2: grade_corrections, 3: class_join_requests
+const CLASS_RULES_SCHEMA_VERSION = '4';   // 2: grade_corrections, 3: class_join_requests, 4: weighted grade categories
 
 // the database's clock. every deadline comparison uses this, never PHP's time()
 function db_now($conn): string
@@ -49,6 +49,8 @@ function ensure_class_rules_schema($conn): void
         ['classroom_submissions', 'penalty_pct', 'DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER raw_score'],
         ['classrooms', 'term',       'VARCHAR(40) NULL AFTER section'],
         ['classrooms', 'created_by', 'BIGINT UNSIGNED NULL AFTER term'],
+        ['classrooms', 'grading_mode', "ENUM('average','weighted') NOT NULL DEFAULT 'average'"],
+        ['classrooms', 'grade_scale',  "ENUM('percent','college') NOT NULL DEFAULT 'percent'"],
     ];
     foreach ($add as [$table, $column, $definition]) {
         if (!class_rules_column_exists($conn, $table, $column)) {
@@ -121,6 +123,29 @@ function ensure_class_rules_schema($conn): void
     REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB");
 
+    // weighted grading: a class's grade categories, and which one each assignment belongs to
+    // (see db/migrate_grading.sql, the same change for a manual import)
+    mysqli_query($conn, "CREATE TABLE IF NOT EXISTS grade_categories (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  classroom_id  BIGINT UNSIGNED NOT NULL,
+  name          VARCHAR(40)     NOT NULL,
+  weight        TINYINT UNSIGNED NOT NULL,
+  position      TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_gcat_class_name (classroom_id, name),
+  CONSTRAINT fk_gcat_classroom FOREIGN KEY (classroom_id)
+    REFERENCES classrooms (id) ON DELETE CASCADE
+) ENGINE=InnoDB");
+    if (!class_rules_column_exists($conn, 'classroom_tasks', 'category_id')) {
+        mysqli_query($conn, 'ALTER TABLE classroom_tasks ADD COLUMN category_id BIGINT UNSIGNED NULL AFTER classroom_id');
+    }
+    $has = mysqli_query($conn, "SELECT 1 FROM information_schema.TABLE_CONSTRAINTS
+         WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'classroom_tasks' AND CONSTRAINT_NAME = 'fk_ctasks_category'");
+    if (mysqli_num_rows($has) === 0) {
+        mysqli_query($conn, 'ALTER TABLE classroom_tasks ADD KEY idx_ctasks_category (category_id),
+            ADD CONSTRAINT fk_ctasks_category FOREIGN KEY (category_id) REFERENCES grade_categories (id) ON DELETE SET NULL');
+    }
+
     // class work no longer lives in students' personal task lists
     mysqli_query($conn, 'DELETE FROM tasks WHERE classroom_assignment_id IS NOT NULL');
 
@@ -178,13 +203,52 @@ function reopen_if_deadline_extended($conn, int $taskId, ?string $newDueAt): boo
     return true;
 }
 
+// how each of these classes is graded, keyed by class id:
+//   ['mode' => 'average'|'weighted', 'scale' => 'percent'|'college',
+//    'categories' => [['id', 'name', 'weight', 'task_count'], ...]]
+function class_grading($conn, array $classIds): array
+{
+    $out = [];
+    $classIds = array_values(array_unique(array_map('intval', $classIds)));
+    if (!$classIds) {
+        return $out;
+    }
+    $in = implode(',', $classIds);   // integers only
+    foreach (mysqli_fetch_all(mysqli_query($conn,
+        "SELECT id, grading_mode, grade_scale FROM classrooms WHERE id IN ($in)"), MYSQLI_ASSOC) as $c) {
+        $out[(int) $c['id']] = ['mode' => $c['grading_mode'], 'scale' => $c['grade_scale'], 'categories' => []];
+    }
+    foreach (mysqli_fetch_all(mysqli_query($conn,
+        "SELECT g.id, g.classroom_id, g.name, g.weight,
+                (SELECT COUNT(*) FROM classroom_tasks ct WHERE ct.category_id = g.id) AS task_count
+         FROM grade_categories g WHERE g.classroom_id IN ($in) ORDER BY g.position, g.id"), MYSQLI_ASSOC) as $g) {
+        $out[(int) $g['classroom_id']]['categories'][] = ['id' => (int) $g['id'], 'name' => $g['name'],
+            'weight' => (int) $g['weight'], 'task_count' => (int) $g['task_count']];
+    }
+    return $out;
+}
+
+// a class's standing for one student: the rules' standing_from_rows() with the class's categories
+// when it is weighted, plus how to show it (scale, and the college 1.0-5.0 grade when that is on)
+function class_standing_for(array $rows, array $grading): array
+{
+    $categories = $grading['mode'] === 'weighted'
+        ? array_map(fn ($c) => ['id' => $c['id'], 'name' => $c['name'], 'weight' => $c['weight']], $grading['categories'])
+        : null;
+    $standing = standing_from_rows($rows, $categories);
+    return $standing + ['scale' => $grading['scale'],
+        'college' => $grading['scale'] === 'college' ? college_grade($standing['average']) : null];
+}
+
 // every enrolled student's standing in one class, keyed by student id:
-//   name, average, graded, missing, late, pending, at_risk (list of reasons)
+//   name, average, graded, missing, late, pending, at_risk (list of reasons), and the weighted
+//   and scale keys of class_standing_for()
 function class_standings($conn, int $classroomId): array
 {
+    $grading = class_grading($conn, [$classroomId])[$classroomId] ?? ['mode' => 'average', 'scale' => 'percent', 'categories' => []];
     $stmt = mysqli_prepare($conn,
         'SELECT cm.student_id, u.display_name AS name,
-                cs.status, cs.score, cs.is_late, ct.max_score
+                cs.status, cs.score, cs.is_late, ct.max_score, ct.category_id
          FROM classroom_members cm
          INNER JOIN users u ON u.id = cm.student_id
          LEFT JOIN classroom_tasks ct ON ct.classroom_id = cm.classroom_id
@@ -207,7 +271,7 @@ function class_standings($conn, int $classroomId): array
 
     $standings = [];
     foreach ($rowsByStudent as $id => $rows) {
-        $standing = standing_from_rows($rows);
+        $standing = class_standing_for($rows, $grading);
         $standings[$id] = ['student_id' => $id, 'name' => $names[$id]] + $standing
             + ['at_risk' => at_risk_reasons($standing)];
     }

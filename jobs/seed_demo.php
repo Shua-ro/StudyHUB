@@ -86,6 +86,15 @@ try {
         demo_exec($conn, 'INSERT INTO classroom_members (classroom_id, student_id) VALUES (?, ?)', 'ii', [$classId, $id]);
     }
 
+    // weighted grading: Labs 60, Quizzes 40 (the scale stays 'percent', which is the default)
+    demo_exec($conn, "UPDATE classrooms SET grading_mode = 'weighted', grade_scale = 'percent' WHERE id = ?", 'i', [$classId]);
+    $categoryIds = [];
+    foreach ([['Labs', 60], ['Quizzes', 40]] as $position => [$catName, $catWeight]) {
+        demo_exec($conn, 'INSERT INTO grade_categories (classroom_id, name, weight, position) VALUES (?, ?, ?, ?)',
+            'isii', [$classId, $catName, $catWeight, $position + 1]);
+        $categoryIds[$catName] = (int) mysqli_insert_id($conn);
+    }
+
     // [title, due offset, policy, penalty %, closed?, instructions]
     $assignments = [
         'lab1'  => ['Lab 1: HTML Page Structure', '-10 DAY', 'penalty', 10, true,
@@ -100,14 +109,15 @@ try {
     $taskIds = [];
     $dueAts = [];
     foreach ($assignments as $key => [$title, $offset, $policy, $pct, $closed, $desc]) {
+        $categoryId = $categoryIds[$key === 'quiz1' ? 'Quizzes' : 'Labs'];
         $dueAt = demo_time($conn, $offset);
         $dueAts[$key] = $dueAt;
         $closedAt = $closed ? $dueAt : null;
         demo_exec($conn,
             'INSERT INTO classroom_tasks (classroom_id, teacher_id, title, description, due_date, due_at,
-                                          late_policy, late_penalty_pct, closed_at, max_score, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 100, ? - INTERVAL 7 DAY)',
-            'issssssiss', [$classId, $teacher, $title, $desc, substr($dueAt, 0, 10), $dueAt, $policy, $pct, $closedAt, $dueAt]);
+                                          late_policy, late_penalty_pct, closed_at, max_score, created_at, category_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 100, ? - INTERVAL 7 DAY, ?)',
+            'issssssissi', [$classId, $teacher, $title, $desc, substr($dueAt, 0, 10), $dueAt, $policy, $pct, $closedAt, $dueAt, $categoryId]);
         $taskIds[$key] = (int) mysqli_insert_id($conn);
         create_assignment_rows($conn, $taskIds[$key]);
     }
