@@ -1,3 +1,6 @@
 # the AI assistant's real settings hold an API key: never commit them.
 # copy includes/ai_config.example.php to includes/ai_config.php and fill it in locally
 includes/ai_config.php
+
+# demo seed: local only, holds the demo password
+jobs/seed_demo.php

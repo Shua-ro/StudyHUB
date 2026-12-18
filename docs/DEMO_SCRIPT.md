@@ -7,13 +7,13 @@ its own, and warns teachers about students falling behind.
 ## Before you start
 
 1. Start Apache and MySQL in XAMPP.
-2. Run the seed **about 5 minutes before you present**. Lab 3's deadline is 2 minutes after you run it:
+2. Run the local demo seed (kept on the presenter's PC, not in the repo) **about 5 minutes before you present**. Lab 3's deadline is 2 minutes after you run it:
    ```
    C:\xampp\php\php.exe C:\xampp\htdocs\StudyHUB\jobs\seed_demo.php
    ```
    If the deadline passes before you reach step 4, run the seed again.
 3. Open three browser windows (or a normal and a private window) so you can switch roles quickly.
-   Demo accounts and the password are at the top of `jobs/seed_demo.php`.
+   Demo accounts and the password are at the top of the local seed script.
 
 ## 1. Admin overview (1 min), demo.admin
 
