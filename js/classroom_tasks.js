@@ -1684,7 +1684,7 @@
 
             postTaskAction(form)
               .then(function (data) {
-                closeModal();
+                if (window.motionPulse) window.motionPulse(saveBtn); closeModal();
                 showNotice(notice, data.message || "Submission saved!", false);
                 // the task's copy on the Tasks page moves to In review
                 window.dispatchEvent(new CustomEvent("studyhub:class-task-submitted", { detail: { taskId: taskId } }));

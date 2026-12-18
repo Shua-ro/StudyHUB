@@ -599,7 +599,8 @@ button:not(.pomo-modes button):not(.user-menu-item):not(.pomo-settings-toggle),
     background var(--t-fast) var(--ease),
     border-color var(--t-fast) var(--ease),
     color var(--t-fast) var(--ease),
-    transform var(--t-fast) var(--ease);
+    /* release: quick, no overshoot */
+    transform 120ms var(--ease);
 }
 
 button:not(.pomo-modes button):not(.user-menu-item):not(.pomo-settings-toggle):hover:not(:disabled),
@@ -609,9 +610,14 @@ button:not(.pomo-modes button):not(.user-menu-item):not(.pomo-settings-toggle):h
   border-color: var(--text-3);
 }
 
-button:active:not(:disabled),
-.btn:active {
-  transform: translateY(1px);
+/* press: a quick squash. kept small (0.97) and fast so it reads as feedback, not decoration;
+   the reduced-motion rule turns it off */
+button.primary-action:active:not(:disabled),
+.btn-primary:active:not(:disabled),
+button[type="submit"]:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* primary buttons */
@@ -712,7 +718,7 @@ button .icon {
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  animation: pop-in 140ms var(--ease);
+  animation: pop-in 100ms var(--ease);
 }
 
 .user-menu-role {
@@ -755,7 +761,6 @@ button .icon {
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(-4px);
   }
 }
 
@@ -1141,7 +1146,7 @@ section + .content-card {
   height: 100%;
   border-radius: inherit;
   background: var(--tone);
-  transition: width 600ms var(--ease);
+  transition: width 300ms var(--ease);
 }
 
 .metric-card[data-tone="danger"] .metric-meter {
@@ -1193,7 +1198,7 @@ section + .content-card {
   height: 100%;
   border-radius: inherit;
   background: var(--brand);
-  transition: width 600ms var(--ease);
+  transition: width 300ms var(--ease);
 }
 
 .bar-count {
@@ -1843,7 +1848,7 @@ td .btn {
   border-radius: var(--r-md);
   background: var(--brand-soft);
   font-size: 0.875rem;
-  animation: pop-in 180ms var(--ease);
+  animation: pop-in 100ms var(--ease);
   transition: opacity 250ms var(--ease);
 }
 
@@ -5056,7 +5061,7 @@ body.focus-mode #focus > h2 {
   border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  animation: pop-in 140ms var(--ease);
+  animation: pop-in 100ms var(--ease);
 }
 
 .notif-head {
@@ -10440,9 +10445,9 @@ body.tg-open {
 .nav-indicator.is-on { opacity: 1; }
 .nav-indicator.is-ready {
   transition:
-    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    height 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    width 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .primary-nav.has-indicator ul { position: relative; z-index: 1; }
 .primary-nav.has-indicator a[aria-current="page"],
@@ -10454,8 +10459,8 @@ body.tg-open {
   .nav-indicator { display: none; }
 }
 
-#app > section:not([hidden]) { animation: section-in 150ms ease-out; }
+#app > section:not([hidden]) { animation: section-in 120ms ease-out; }
 @keyframes section-in {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

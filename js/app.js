@@ -518,6 +518,7 @@ const logoutButton = document.querySelector("#logout-btn");
 
 if (logoutButton) {
   logoutButton.addEventListener("click", () => {
+    window.motionUndoFlush?.(); // a delete still counting down goes out before the session ends
     try {
       AUTH.clearSession();
     } catch (error) {
@@ -2134,10 +2135,11 @@ function refreshDbSearchAfterChange() {
 }
 
 // same for schedules
-async function saveScheduleToServer(payload) {
+async function saveScheduleToServer(payload, opts) {
   try {
     const response = await fetch("api/schedules.php", {
       method: "POST",
+      keepalive: !!(opts && opts.keepalive),
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       body: JSON.stringify(payload),
@@ -2152,10 +2154,11 @@ async function saveScheduleToServer(payload) {
 }
 
 // same for notes
-async function saveNoteToServer(payload) {
+async function saveNoteToServer(payload, opts) {
   try {
     const response = await fetch("api/notes.php", {
       method: "POST",
+      keepalive: !!(opts && opts.keepalive),
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       body: JSON.stringify(payload),
@@ -2377,8 +2380,8 @@ function formatTime(value) {
 }
 
 function generateScheduleId() {
-  const numbers = state.schedules
-    .map((item) => Number(item.id.replace("SCH-", "")))
+  const numbers = [...state.schedules.map((item) => item.id), ...pendingUndoIds]
+    .map((id) => Number(String(id).replace("SCH-", "")))
     .filter(Number.isFinite);
   const next = (numbers.length ? Math.max(...numbers) : 0) + 1;
   return `SCH-${String(next).padStart(3, "0")}`;
@@ -2634,12 +2637,85 @@ if (scheduleBody) {
     }
 
     if (scheduleAction === "delete" && item) {
-      confirmAction(`Delete ${item.className}?`, `The ${item.day} class is removed from your schedule.`, "Delete class time").then((yes) => {
-        if (!yes) return;
-        showScheduleError("");
-        deleteSchedule(id);
-      });
+      // low risk and frequent: remove now, offer Undo (motion-feedback.js); the confirm dialog stays as the fallback
+      if (window.motionUndo) {
+        softDeleteSchedule(id);
+      } else {
+        confirmAction(`Delete ${item.className}?`, `The ${item.day} class is removed from your schedule.`, "Delete class time").then((yes) => {
+          if (!yes) return;
+          showScheduleError("");
+          deleteSchedule(id);
+        });
+      }
     }
+  });
+}
+
+// delete with Undo. The item leaves the screen at once, but the database delete only goes out when the
+// toast runs out (motion-feedback.js), or right away if the page closes. Undo puts it back locally and
+// nothing was ever sent, so a reload mid-countdown can't lose or double anything: the server still has it
+// until the delete is committed.
+const pendingUndoIds = new Set(); // ids waiting on a delete, kept out of the id generators' reach
+
+function softDeleteSchedule(id) {
+  if (!allowed(CAPABILITIES.CLASS_CREATE)) return;
+  const index = state.schedules.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const item = state.schedules[index];
+  if (state.editingSchedule === id) {
+    state.editingSchedule = null;
+    renderScheduleForm();
+  }
+  state.schedules = state.schedules.filter((entry) => entry.id !== id);
+  pendingUndoIds.add(id);
+  showScheduleError("");
+  render();
+  window.motionUndo({
+    message: `${item.className} deleted`,
+    commit: (opts) => {
+      pendingUndoIds.delete(id);
+      logAudit("DELETE", id, `Schedule: ${item.className} (${item.day})`);
+      return saveScheduleToServer({ action: "delete", id }, opts);
+    },
+    restore: () => {
+      pendingUndoIds.delete(id);
+      if (state.schedules.some((entry) => entry.id === id)) return;
+      state.schedules.splice(Math.min(index, state.schedules.length), 0, item);
+      state.schedules = [...state.schedules];
+      render();
+      const row = document.querySelector(`[data-schedule-action="edit"][data-id="${CSS.escape(id)}"]`)?.closest("tr");
+      window.motionRestore?.(row);
+    },
+  });
+}
+
+function softDeleteNote(id) {
+  const index = state.notes.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const item = state.notes[index];
+  const wasEditing = state.editingNote === id;
+  if (wasEditing) state.editingNote = null;
+  state.notes = state.notes.filter((entry) => entry.id !== id);
+  pendingUndoIds.add(id);
+  showNoteError("");
+  render();
+  if (wasEditing) renderNoteForm();
+  window.motionUndo({
+    message: "Note deleted",
+    commit: (opts) => {
+      pendingUndoIds.delete(id);
+      logAudit("DELETE", id, `Note: ${item.title}`);
+      return saveNoteToServer({ action: "delete", id }, opts);
+    },
+    restore: () => {
+      pendingUndoIds.delete(id);
+      if (state.notes.some((entry) => entry.id === id)) return;
+      state.notes.splice(Math.min(index, state.notes.length), 0, item);
+      state.notes = [...state.notes];
+      render();
+      const card = document.querySelector(`[data-note-action="edit"][data-id="${CSS.escape(id)}"]`)?.closest("article");
+      window.motionRestore?.(card);
+    },
   });
 }
 
@@ -2672,8 +2748,8 @@ function confirmAction(title, message, okLabel) {
 window.confirmAction = confirmAction;
 
 function generateNoteId() {
-  const numbers = state.notes
-    .map((item) => Number(item.id.replace("NOTE-", "")))
+  const numbers = [...state.notes.map((item) => item.id), ...pendingUndoIds]
+    .map((id) => Number(String(id).replace("NOTE-", "")))
     .filter(Number.isFinite);
   const next = (numbers.length ? Math.max(...numbers) : 0) + 1;
   return `NOTE-${String(next).padStart(3, "0")}`;
@@ -2854,11 +2930,15 @@ if (noteList) {
     }
 
     if (noteAction === "delete" && item) {
-      confirmAction(`Delete "${item.title}"?`, "This note is removed for good.", "Delete note").then((yes) => {
-        if (!yes) return;
-        showNoteError("");
-        deleteNote(id);
-      });
+      if (window.motionUndo) {
+        softDeleteNote(id);
+      } else {
+        confirmAction(`Delete "${item.title}"?`, "This note is removed for good.", "Delete note").then((yes) => {
+          if (!yes) return;
+          showNoteError("");
+          deleteNote(id);
+        });
+      }
     }
   });
 }
@@ -3752,7 +3832,7 @@ function bindSelect(selector, updateState) {
   element.addEventListener("change", (event) => {
     updateState(event.target.value);
     state.page = 1;
-    render();
+    window.motionFlip ? window.motionFlip(document.querySelector("#task-table-body"), render) : render();
   });
 }
 
@@ -4180,7 +4260,7 @@ async function loadUsers() {
   usersState.viewer = data.viewer;
   usersState.page = data.page;
 
-  body.innerHTML = data.users.map(renderUserRow).join("");
+  const fillUsers = () => { body.innerHTML = data.users.map(renderUserRow).join(""); }; window.motionFlip ? window.motionFlip(body, fillUsers) : fillUsers();
   refreshResetCount();
   document.querySelector("#users-empty").hidden = data.users.length > 0;
   setLabel("#users-count", `${data.total} account${data.total === 1 ? "" : "s"}`);

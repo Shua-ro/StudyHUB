@@ -1,0 +1,29 @@
+/* StudyHub micro-interaction: crossfade icons with blur (copy -> check).
+   Off under prefers-reduced-motion (the JS also checks). */
+.mi-swap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+.mi-swap > .mi-old {
+  position: absolute;
+  pointer-events: none;
+  animation: mi-out 180ms var(--ease, cubic-bezier(0.2, 0, 0, 1)) forwards;
+}
+.mi-swap > .mi-new {
+  animation: mi-in 220ms var(--ease, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+@keyframes mi-out {
+  to { opacity: 0; transform: scale(0.6); filter: blur(3px); }
+}
+@keyframes mi-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mi-swap > .mi-old { display: none; }
+  .mi-swap > .mi-new { animation: none; }
+}

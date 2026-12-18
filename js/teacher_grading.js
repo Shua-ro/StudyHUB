@@ -308,8 +308,13 @@
       sum.textContent = "Nothing is waiting to be graded.";
     } else {
       var oldest = waitingA.slice().sort(function (x, y) { return x.oldest.localeCompare(y.oldest); })[0];
-      sum.innerHTML = "<b>" + plural(total, "submission") + "</b> waiting in " + plural(waitingA.length, "assignment") +
+      sum.innerHTML = '<b><span class="mf-n"></span> ' + (total === 1 ? "submission" : "submissions") + "</b> waiting in " + plural(waitingA.length, "assignment") +
         " across " + plural(classN, "class", "classes") + ". Oldest: " + esc(oldest.t.title) + " in " + esc(oldest.cls.title) + ", " + ageText(oldest.oldest) + ".";
+    }
+
+    if (total) {
+      if (window.motionNumber) window.motionNumber(sum.querySelector(".mf-n"), total, { key: "tg-sum" });
+      else sum.querySelector(".mf-n").textContent = total;
     }
 
     var shown = all.filter(matches);
@@ -378,7 +383,7 @@
       return;
     }
     var v = e.target.closest("[data-tg-view]");
-    if (v) { S.view = v.getAttribute("data-tg-view"); renderList(); return; }
+    if (v) { S.view = v.getAttribute("data-tg-view"); window.motionFlip ? window.motionFlip($("tg-list"), renderList) : renderList(); return; }
     var st = e.target.closest("[data-tg-state]");
     if (st) { S.state = st.getAttribute("data-tg-state"); renderList(); return; }
     if (e.target.closest("[data-tg-idle]")) { S.idleOpen = true; renderList(); }
@@ -522,7 +527,10 @@
     $("tg-task").textContent = t.title;
     $("tg-rule").textContent = ruleText(t);
     var p = progress(t);
-    $("tg-done").textContent = p.graded + " of " + p.total + " graded";
+    var doneEl = $("tg-done");
+    doneEl.innerHTML = '<span class="mf-n"></span> of ' + p.total + " graded";
+    if (window.motionNumber) window.motionNumber(doneEl.firstChild, p.graded, { key: "tg-done:" + t.id });
+    else doneEl.firstChild.textContent = p.graded;
     $("tg-bar").style.width = Math.min(100, p.graded / p.total * 100) + "%";
   }
 
@@ -789,7 +797,7 @@
         s.graded_at = new Date().toISOString().slice(0, 19).replace("T", " ");
         delete G.drafts[s.id];
         if (wasUpdate) delete S.standing[String(t.classroom_id)];
-        toast((wasUpdate ? "Updated " : "Returned to ") + s.student_name);
+        toast((wasUpdate ? "Updated " : "Returned to ") + s.student_name); if (window.motionPulse) window.motionPulse($("tg-ret"));
         window.dispatchEvent(new CustomEvent("studyhub:work-graded", { detail: { submissionId: Number(s.id) } }));
         if (window.classroomTasks && window.classroomTasks.reload) window.classroomTasks.reload();
         advance(s, wasUpdate);

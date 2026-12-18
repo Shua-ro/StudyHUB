@@ -319,7 +319,20 @@ a {
   cursor: pointer;
   transition:
     background-color 140ms var(--ease),
-    opacity 140ms var(--ease);
+    opacity 140ms var(--ease),
+    transform 120ms var(--ease);
+}
+
+/* same press as the app: quick squash, springy release */
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button { transition: none; }
+  .button:active:not(:disabled) { transform: none; }
 }
 
 .button:hover {

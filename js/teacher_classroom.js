@@ -1395,7 +1395,7 @@
         state.gbFilter = el.getAttribute("data-tc-filter");
         return applyFilter();
       }
-      if (el.hasAttribute("data-tc-open")) return openClass(el.getAttribute("data-tc-open"));
+      if (el.hasAttribute("data-tc-open")) { var oid = el.getAttribute("data-tc-open"); var go = function () { openClass(oid); }; return window.motionExpand ? window.motionExpand(el.closest(".tc-card") || el, go, "#tc-banner") : go(); }
       if (el.hasAttribute("data-tc-back")) return backToList();
       if (el.hasAttribute("data-tc-create")) return createClassDialog();
       if (el.hasAttribute("data-tc-clear-search")) {

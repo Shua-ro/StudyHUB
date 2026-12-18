@@ -1,0 +1,51 @@
+/* Sliding tab indicators, tab-panel slide, list FLIP. js/motion-tabs.js adds the .mt-* classes. */
+
+.mt-row { position: relative; }
+.mt-row > button { position: relative; z-index: 1; }
+
+.mt-ind {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(0, 0);
+  will-change: transform;
+}
+.mt-ind.is-on { opacity: 1; }
+/* first placement jumps; the slide is switched on a frame later */
+.mt-ind.is-ready { transition: transform 180ms var(--ease, cubic-bezier(0.22, 1, 0.36, 1)), opacity 120ms linear; }
+
+/* underline: one 100px bar scaled to the tab's width */
+.mt-line .mt-ind {
+  z-index: 2;
+  width: 100px;
+  height: 2px;
+  background: var(--brand);
+  transform-origin: 0 0;
+}
+.mt-line.mt-on > button[aria-selected="true"],
+.mt-line.mt-on > button[aria-selected="true"]:hover { border-bottom-color: transparent !important; }
+
+/* pill behind the selected tab */
+.log-tabs.mt-on > button[aria-selected="true"],
+.tg-seg.mt-on > button[aria-pressed="true"] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.log-tabs .mt-ind { background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--border); }
+.tg-seg .mt-ind { background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+:root[data-theme="dark"] .tg-seg .mt-ind { background: var(--surface-hover); box-shadow: none; }
+
+.tg-ftabs.mt-on > button[aria-selected="true"] { background: none !important; border-color: transparent !important; }
+.tg-ftabs .mt-ind { background: var(--surface); border: 1px solid var(--border); }
+
+/* outline that moves between the student's class cards */
+.sc-switch .mt-ind { z-index: 2; border: 1px solid var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.sc-switch.mt-on > button[aria-selected="true"] { border-color: var(--border) !important; box-shadow: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mt-ind, .mt-ind.is-ready { transition: none; }
+}

@@ -42,6 +42,10 @@ function asset(string $path): string
       href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Source+Sans+3:wght@400;500;600;700&display=swap"
     />
     <link rel="stylesheet" href="<?= asset('css/style.css') ?>" />
+    <link rel="stylesheet" href="<?= asset('css/motion-confirm.css') ?>" />
+    <link rel="stylesheet" href="<?= asset('css/motion-reveal.css') ?>" />
+    <link rel="stylesheet" href="<?= asset('css/motion-tabs.css') ?>" />
+    <link rel="stylesheet" href="<?= asset('css/motion-feedback.css') ?>" />
     <script>
       /* set the theme before paint so it doesn't flash */
       (function () {
@@ -2204,7 +2208,11 @@ function asset(string $path): string
     </dialog>
 
     <script src="<?= asset('js/auth.js') ?>" defer></script>
+    <script src="<?= asset('js/motion-confirm.js') ?>" defer></script>
     <script src="<?= asset('js/app.js') ?>" defer></script>
+    <script src="<?= asset('js/motion-reveal.js') ?>" defer></script>
+    <script src="<?= asset('js/motion-tabs.js') ?>" defer></script>
+    <script src="<?= asset('js/motion-feedback.js') ?>" defer></script>
     <script src="<?= asset('js/classroom.js') ?>" defer></script>
     <script src="<?= asset('js/teacher_classroom.js') ?>" defer></script>
     <script src="<?= asset('js/classroom_tasks.js') ?>" defer></script>

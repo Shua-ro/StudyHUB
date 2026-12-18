@@ -69,7 +69,9 @@
     const previous = state.unread;
     state.unread = n;
     badge.hidden = n === 0;
-    badge.textContent = n > 9 ? "9+" : String(n);
+    const shown = n > 9 ? "9+" : String(n);
+    if (window.motionNumber) window.motionNumber(badge, shown, { key: "notif-badge" });
+    else badge.textContent = shown;
     toggle.setAttribute("aria-label", n ? `Notifications, ${n} unread` : "Notifications");
     toggle.classList.toggle("has-unread", n > 0);
     $("#notif-read-all").hidden = n === 0;

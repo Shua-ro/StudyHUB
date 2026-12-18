@@ -1,0 +1,48 @@
+/* StudyHub feedback motion: undo toast, number roll, expanding buttons. See js/motion-feedback.js. */
+
+/* ---- undo toast: message, Undo, and a thin countdown bar ---- */
+.toast.mf-undo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  overflow: hidden;
+}
+.mf-undo-msg { flex: 1 1 auto; min-width: 0; }
+.mf-undo-btn {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-md, 8px);
+  background: transparent;
+  color: var(--brand-deep, var(--brand));
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mf-undo-btn:hover { background: var(--surface-hover); }
+.mf-undo-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--brand);
+  transform-origin: left center;
+  opacity: 0.7;
+}
+
+/* ---- number roll: tabular digits so nothing jumps sideways ---- */
+.mf-num { font-variant-numeric: tabular-nums; }
+.mf-num.mf-rolling {
+  display: inline-grid;
+  overflow: clip;
+  overflow-clip-margin: 0;
+  vertical-align: bottom;
+}
+.mf-num.mf-rolling > span { grid-area: 1 / 1; text-align: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-undo-bar { display: none; }
+}
