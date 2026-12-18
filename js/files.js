@@ -457,4 +457,8 @@
     setMessage("");
     load();
   });
+
+  // a refresh on #files shows the page before this script runs, so the event above was missed
+  const filesSection = document.getElementById("files");
+  if (filesSection && !filesSection.hidden) load();
 })();
