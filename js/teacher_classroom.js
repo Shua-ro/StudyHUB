@@ -2047,6 +2047,18 @@
   // a link to a class (the bell, a shared URL); on first load the router ran before this script did
   document.addEventListener("route:path", function (e) { routeTo(e.detail); });
 
+  // a live refresh waits while a dialog is open or someone is typing, so nothing they're doing is redrawn
+  function busyEditing() {
+    var a = document.activeElement;
+    if (document.querySelector("dialog[open], #ctask-modal-overlay:not([hidden])")) return true;
+    return !!(a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type !== "checkbox" && a.type !== "radio") || a.isContentEditable));
+  }
+  // live page: a new turn-in or join request (the bell's poll) reloads the open class
+  document.addEventListener("notifications:new", function () {
+    var section = $("teacher-classroom");
+    if (section && !section.hidden && !document.hidden && !busyEditing()) loadAll();
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     bind();
     routeTo(window.routeTarget);

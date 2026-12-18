@@ -4,7 +4,7 @@
 // notifications themselves are created on the server (includes/notifications.php)
 (function () {
   const API = "api/notifications.php";
-  const POLL_MS = 60 * 1000;
+  const POLL_MS = 30 * 1000;
 
   const root = document.querySelector("#notif");
   if (!root) return;
@@ -88,6 +88,10 @@
       const data = await api("GET", null, "count=1");
       // something new while the panel is open: show it
       if (!panel.hidden && state.unread !== null && data.unread > state.unread) load(1);
+      // something new arrived (approved, new work, a grade...): pages showing that data reload
+      if (state.unread !== null && data.unread > state.unread) {
+        document.dispatchEvent(new CustomEvent("notifications:new"));
+      }
       setUnread(data.unread);
     } catch (e) {
       // signed out or offline: the rest of the page already handles that

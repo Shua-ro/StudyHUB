@@ -6750,6 +6750,35 @@ body:has(#assistant) #app {
 #student-classroom .sc-pending-item.is-declined {
   border-style: solid;
 }
+
+/* the request's state as a chip at the start of the row */
+#student-classroom .sc-req-chip {
+  display: inline-block;
+  margin-right: var(--space-2);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 0.75rem;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+#student-classroom .is-declined .sc-req-chip {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* joining is the main thing a student does here before they have classes, so the
+   button is the page's one solid button instead of a faint outline in the corner */
+#student-classroom #class-join-toggle {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
+}
+#student-classroom #class-join-toggle:hover {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
 /* ==========================================================================
    TEACHER TODAY (redesign) - teacher_home.js fills #teacher-home
    big figures in the page head instead of stat tiles, soft panels, one dark focus card

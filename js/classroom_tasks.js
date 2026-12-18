@@ -1712,7 +1712,9 @@
             "  <div>" + escapeHtml(target.description) + "</div>",
             "</div>",
             attachmentsHtml(target, "From your teacher"),
-            '<p class="section-note" style="margin:0;">Type an answer, attach files, or both. You need at least one.</p>',
+            '<p class="section-note" style="margin:0;">' + (updating
+              ? "You can update this until it's graded. Files below stay attached unless you remove them, and your teacher sees the latest version."
+              : "Type an answer, attach files, or both. You need at least one.") + "</p>",
             "<div>",
             '  <label for="ctask-modal-submission">Your answer, notes, or link</label>',
             '  <textarea id="ctask-modal-submission" rows="4" placeholder="Type your answer or paste a Google Drive / GitHub link...">' +
