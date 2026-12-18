@@ -187,7 +187,7 @@
     box.hidden = false;
     var w = h.missingOpen[0];
     var missing = !!w;
-    if (!w) w = h.todo.concat(h.later).filter(function (x) { return x.can_submit; })[0];
+    if (!w) w = h.overdue.concat(h.today, h.week, h.later).filter(function (x) { return x.can_submit; })[0];
     box.classList.toggle("is-missing", missing);
     box.classList.toggle("is-done", !w);
     if (!w) {
