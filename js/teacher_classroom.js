@@ -1,7 +1,7 @@
 // teacher classroom page, two views inside #teacher-classroom:
 //   class list - search + cards + create class
 //   one class  - header with the class code + Stream / Classwork / People / Gradebook tabs
-// classes are set up by an admin; the teacher runs them. deadlines, Missing, late penalties and
+// a teacher creates and runs their own classes (an admin can move one to another teacher). deadlines, Missing, late penalties and
 // at-risk flags are decided on the server (includes/assignment_rules.php), this page only shows them
 // grading lives on the Submissions page (classroom_tasks.js), the Review buttons jump there
 (function () {
@@ -312,9 +312,9 @@
             '<button type="button" class="btn" data-tc-clear-search>Clear search</button>'
           )
         : emptyState(
-            "No classes assigned to you yet",
-            "An admin sets up classes and assigns a teacher. Once you're assigned, the class shows up here.",
-            ""
+            "No classes yet",
+            "Create your first class, then share its code so students can ask to join.",
+            '<button type="button" class="btn btn-primary" data-tc-create>Create class</button>'
           );
       return;
     }
@@ -1168,7 +1168,10 @@
       '<div class="tc-field"><label for="tc-f-subject">Subject</label>' +
       '<input id="tc-f-subject" name="subject" maxlength="100" placeholder="e.g. CMPE 201" value="' + esc(c.subject) + '" /></div>' +
       '<div class="tc-field"><label for="tc-f-section">Section <span class="tc-optional">optional</span></label>' +
-      '<input id="tc-f-section" name="section" maxlength="60" placeholder="e.g. BSIT 2-A" value="' + esc(c.section) + '" /></div>'
+      '<input id="tc-f-section" name="section" maxlength="60" placeholder="e.g. BSIT 2-A" value="' + esc(c.section) + '" /></div>' +
+      (c.id ? "" :
+        '<div class="tc-field"><label for="tc-f-term">Term <span class="tc-optional">optional</span></label>' +
+        '<input id="tc-f-term" name="term" maxlength="40" placeholder="e.g. 2nd Sem 2026-2027" /></div>')
     );
   }
 
@@ -1189,7 +1192,8 @@
       onSave: function () {
         var f = readClassFields();
         if (!f.title) return dialogFail("Enter a class name.");
-        return post(CLASS_API, { action: "create_class", title: f.title, subject: f.subject, section: f.section })
+        var term = $("tc-f-term") ? $("tc-f-term").value.trim() : "";
+        return post(CLASS_API, { action: "create_class", title: f.title, subject: f.subject, section: f.section, term: term })
           .then(function (data) {
             closeDialog();
             toast("Class created. Share code " + data.class_code + " with your students.");

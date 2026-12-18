@@ -15,10 +15,12 @@ its own, and warns teachers about students falling behind.
 3. Open three browser windows (or a normal and a private window) so you can switch roles quickly.
    Demo accounts and the password are at the top of `jobs/seed_demo.php`.
 
-## 1. Admin sets up the class (1 min), demo.admin
+## 1. Admin overview (1 min), demo.admin
 
-- **Classes** page: classes, enrolled students, on-time rate, missing work, students at risk.
-- Show the "Set up a class" form: the admin picks the teacher. Teachers can't create classes.
+- **Classes** page: every class teachers have created, enrolled students, on-time rate, missing
+  work, students at risk.
+- Show the teacher dropdown on a row: the admin can't create classes, but can move one to another
+  teacher when it changes hands.
 - Point at the row for *Web Systems and Technologies*.
 
 ## 2. Teacher's day (2 min), demo.teacher

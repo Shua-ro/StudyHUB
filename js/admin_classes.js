@@ -145,11 +145,6 @@
     $("ac-stat-missing").textContent = String(t.missing);
     $("ac-stat-risk").textContent = String(t.at_risk);
 
-    var select = $("ac-teacher");
-    select.innerHTML = state.teachers.length
-      ? '<option value="">Choose a teacher</option>' + teacherOptions(null)
-      : '<option value="">No active teachers yet</option>';
-
     $("ac-rows").innerHTML = data.classes.length
       ? data.classes.map(function (c) {
           var meta = [c.class_code, c.subject, c.section, c.term].filter(Boolean).map(esc).join(" · ");
@@ -181,40 +176,10 @@
     });
   }
 
-  function formError(message) {
-    var el = $("ac-create-form").querySelector(".form-message");
-    el.textContent = message || "";
-    el.hidden = !message;
-  }
-
   function bind() {
     var section = $("admin-classes");
     if (!section || section.dataset.acBound) return;
     section.dataset.acBound = "1";
-
-    $("ac-create-form").addEventListener("submit", function (e) {
-      e.preventDefault();
-      var f = e.target.elements;
-      var payload = {
-        action: "create_class",
-        title: f.title.value.trim(),
-        subject: f.subject.value.trim(),
-        section: f.section.value.trim(),
-        term: f.term.value.trim(),
-        teacher_id: Number(f.teacher_id.value)
-      };
-      if (!payload.title) return formError("Enter a class name.");
-      if (!payload.teacher_id) return formError("Choose the teacher who runs this class.");
-      formError("");
-      request(CLASS_API, payload)
-        .then(function (data) {
-          e.target.reset();
-          $("ac-create-panel").open = false;
-          toast("Class created. Code " + data.class_code + ". The teacher was notified.");
-          return load();
-        })
-        .catch(function (err) { formError(err.message); });
-    });
 
     $("ac-correct-form").addEventListener("submit", function (e) {
       e.preventDefault();

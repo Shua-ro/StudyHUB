@@ -5,8 +5,9 @@
 //   POST action = join_class | approve_join | decline_join | remove_student
 //               | create_class | assign_teacher | update_class | delete_class | create_post | delete_post
 // joining with the code only asks to join: the class's teacher (or an admin) approves it first
-// an admin sets classes up (create, assign the teacher, delete: permission classes.manage);
-// the assigned teacher runs the class (edit its details, post, assign work)
+// like Google Classroom, a teacher creates their own classes and runs them (edit, post, assign work,
+// delete). an admin can't create classes, but can move one to another teacher (classes.manage)
+// and delete any class
 ob_start();
 ini_set('display_errors', '0');
 
@@ -460,10 +461,14 @@ try {
             reply(['ok' => false, 'message' => 'Only teachers or admins can modify classrooms.'], 403);
         }
 
-        // classes.manage: create a class, assign or delete it. teachers get a 403 here
-        if (in_array($action, ['create_class', 'assign_teacher', 'delete_class'], true)
+        // only a teacher creates a class, and it's always their own
+        if ($action === 'create_class' && $role !== 'teacher') {
+            reply(['ok' => false, 'message' => 'Teachers create their own classes. Admins can move a class to another teacher.'], 403);
+        }
+        // moving a class to another teacher is an admin job (classes.manage)
+        if ($action === 'assign_teacher'
             && ($denied = permission_denied($user, 'classes.manage')) !== null) {
-            reply(['ok' => false, 'message' => 'Classes are set up by an admin. ' . $denied], 403);
+            reply(['ok' => false, 'message' => 'Only an admin can move a class to another teacher. ' . $denied], 403);
         }
 
         if ($action === 'create_class') {
@@ -471,10 +476,6 @@ try {
             $section = mb_substr(trim((string) ($in['section'] ?? '')), 0, 60);
             $subject = mb_substr(trim((string) ($in['subject'] ?? '')), 0, 100);
             $term    = mb_substr(trim((string) ($in['term'] ?? '')), 0, 40);
-            $teacher = active_teacher($conn, (int) ($in['teacher_id'] ?? 0));
-            if (!$teacher) {
-                reply(['ok' => false, 'message' => 'Choose an active teacher for this class.'], 400);
-            }
 
             if ($title === '') {
                 reply(['ok' => false, 'message' => 'Class name is required.'], 400);
@@ -489,17 +490,13 @@ try {
                 'INSERT INTO classrooms (teacher_id, class_code, title, subject, section, term, created_by)
                  VALUES (?, ?, ?, ?, ?, ?, ?)'
             );
-            $teacherId = (int) $teacher['id'];
+            $teacherId = $userId;
             $termOrNull = $term === '' ? null : $term;
             mysqli_stmt_bind_param($stmt, 'isssssi', $teacherId, $classCode, $title, $subject, $section, $termOrNull, $userId);
             mysqli_stmt_execute($stmt);
 
             $newId = mysqli_insert_id($conn);
-            write_audit($conn, $userId, 'CREATE', 'classroom', 'CLASS-' . $newId,
-                $classCode . ' - ' . $title . ', teacher: ' . $teacher['display_name']);
-            notify_users($conn, [$teacherId], 'class_assigned', 'You were assigned to teach ' . $title,
-                'Class code ' . $classCode . ' · share it with your students', 'teacher-classroom', $userId,
-                'classroom', 'CLASS-' . $newId);
+            write_audit($conn, $userId, 'CREATE', 'classroom', 'CLASS-' . $newId, $classCode . ' - ' . $title);
             reply([
                 'ok'         => true,
                 'id'         => (int) $newId,

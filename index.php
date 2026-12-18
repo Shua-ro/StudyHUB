@@ -348,7 +348,8 @@ function asset(string $path): string
         </div>
       </section>
 
-      <!-- admin: classes (admin_classes.js). admins set classes up, assign the teacher and can read
+      <!-- admin: classes (admin_classes.js). teachers create classes; admins see them all, move one to
+           another teacher, and can read
            each gradebook; the numbers come from the class rules via api/gradebook.php?view=admin -->
       <section
         id="admin-classes"
@@ -359,7 +360,7 @@ function asset(string $path): string
         <header class="page-head">
           <div>
             <h2 id="admin-classes-title">Classes</h2>
-            <p class="page-sub">Set up classes and assign their teacher. Deadlines, Missing work and at-risk flags update on their own.</p>
+            <p class="page-sub">Every class teachers have created. Move a class to another teacher when it changes hands. Deadlines, Missing work and at-risk flags update on their own.</p>
           </div>
           <button type="button" id="ac-sweep-btn" class="btn">Run deadline check now</button>
         </header>
@@ -372,31 +373,6 @@ function asset(string $path): string
           <article class="stat-card"><h3>Missing work</h3><strong id="ac-stat-missing">—</strong></article>
           <article class="stat-card"><h3>Students at risk</h3><strong id="ac-stat-risk">—</strong></article>
         </div>
-
-        <details id="ac-create-panel" class="task-form-panel">
-          <summary class="btn btn-primary">
-            <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
-            Set up a class
-          </summary>
-          <section class="content-card" aria-labelledby="ac-create-title">
-            <h3 id="ac-create-title" class="sr-only">Set up a class</h3>
-            <form id="ac-create-form" class="tc-form-grid" novalidate>
-              <div class="tc-field tc-field--full"><label for="ac-title">Class name</label>
-                <input id="ac-title" name="title" maxlength="150" required placeholder="e.g. Web Systems and Technologies" /></div>
-              <div class="tc-field"><label for="ac-subject">Subject code</label>
-                <input id="ac-subject" name="subject" maxlength="100" placeholder="e.g. IT 312" /></div>
-              <div class="tc-field"><label for="ac-section">Section</label>
-                <input id="ac-section" name="section" maxlength="60" placeholder="e.g. BSIT 3-A" /></div>
-              <div class="tc-field"><label for="ac-term">Term</label>
-                <input id="ac-term" name="term" maxlength="40" placeholder="e.g. 2nd Sem 2026-2027" /></div>
-              <div class="tc-field"><label for="ac-teacher">Teacher</label>
-                <select id="ac-teacher" name="teacher_id" required></select></div>
-              <p class="form-message is-error tc-field--full" role="alert" hidden></p>
-              <div class="tc-form-actions"><button type="submit" class="btn btn-primary">Create class</button></div>
-            </form>
-          </section>
-
-        </details>
 
         <section class="content-card" aria-labelledby="ac-list-title">
           <h3 id="ac-list-title">All classes</h3>
@@ -964,8 +940,12 @@ function asset(string $path): string
           <div class="classroom-heading">
             <div>
               <h2 id="tc-title">Classroom</h2>
-              <p class="section-note">Classes your admin assigned to you. Open one to post updates, assign work and see the gradebook.</p>
+              <p class="section-note">Your classes. Open one to post updates, assign work and see the gradebook.</p>
             </div>
+            <button type="button" class="btn btn-primary" data-tc-create>
+              <svg class="icon" aria-hidden="true"><use href="#i-plus" /></svg>
+              Create class
+            </button>
           </div>
 
           <div class="tc-toolbar" role="search">

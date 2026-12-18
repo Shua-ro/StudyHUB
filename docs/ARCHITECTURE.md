@@ -15,8 +15,8 @@ sequenceDiagram
     participant Sweep as Deadline sweep
     participant DB as MySQL
 
-    Admin->>API: create class, assign teacher
-    API-->>Teacher: notification: you teach this class
+    Teacher->>API: create class (admin can reassign it)
+    API-->>Teacher: class code to share
     Student->>API: ask to join with class code
     API-->>Teacher: notification: join request
     Teacher->>API: approve (or decline)
