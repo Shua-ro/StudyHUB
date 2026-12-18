@@ -77,6 +77,10 @@
     var style = document.createElement("style");
     style.id = "ctask-polish-styles";
     style.textContent = [
+      ".gr-s-list .gr-s-items { grid-column:1 / -1; list-style:none; margin:0; padding:0 0 0 var(--space-3); }",
+      ".gr-s-list .gr-s-items li { display:flex; justify-content:space-between; gap:var(--space-2); padding:2px 0; border-top:0; color:var(--text-3); }",
+      ".gr-s-list .gr-s-items li.is-missing span:last-child { color:var(--danger); }",
+      ".gr-s-list .gr-s-hint { grid-column:1 / -1; margin:0; padding-left:var(--space-3); color:var(--text-3); }",
       ".ctask-pill { display:inline-flex; align-items:center; gap:0.35rem; padding:0.2rem 0.6rem; border-radius:999px; font-size:0.78rem; font-weight:600; white-space:nowrap; background:var(--surface-hover); color:var(--text-2); }",
       ".ctask-pill--green { background:var(--brand-soft); color:var(--brand); }",
       ".ctask-pill--amber { background:var(--warning-soft); color:var(--warning); }",
@@ -1221,6 +1225,7 @@
   }
 
   function scDate(value) {
+    if (value instanceof Date) return value;
     return value ? new Date(String(value).replace(" ", "T")) : null;
   }
 
@@ -1282,6 +1287,31 @@
   function scPostDate(value) {
     var d = scDate(value);
     return d && !isNaN(d) ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  }
+
+  // what turning this in costs right now, from the task's late rule and due date.
+  // returns { late, text } or null when there is nothing to say
+  function scLateNote(t) {
+    var due = scDate(t.due_at);
+    if (!due || isNaN(due)) return null;
+    var dueText = scLower(scDayText(t.due_at, true));
+    var perDay = t.late_policy === "penalty" ? Number(t.late_penalty_pct) || 0 : 0;
+    var secsLate = (new Date() - due) / 1000;
+    var isLate = secsLate > 0 || !!t.would_be_late;
+    if (!isLate) {
+      if (t.late_policy === "reject") return { late: false, text: "Due " + dueText + ". Late work isn't accepted." };
+      if (perDay > 0) return { late: false, text: "Due " + dueText + ". Late work loses " + perDay + "% a day." };
+      return null;
+    }
+    if (t.late_policy === "reject") return { late: true, text: "Late work isn't accepted." };
+    if (perDay <= 0) return { late: false, text: "Was due " + dueText + ". Late work is accepted with no penalty." };
+    var days = Math.max(1, Math.ceil(secsLate / 86400));
+    var pct = Math.min(100, days * perDay);
+    var text = days + (days === 1 ? " day" : " days") + " late: \u2212" + pct + "%.";
+    if (pct >= 100) return { late: true, text: text + " This will score 0." };
+    var next = Math.min(100, (days + 1) * perDay);
+    var flips = new Date(due.getTime() + days * 86400000);
+    return { late: true, text: text + " From " + scLower(scDayText(flips, true)) + " it will be \u2212" + next + "%." };
   }
 
   function renderStudentSwitcher() {
@@ -1380,7 +1410,7 @@
           '<p class="sc-note">' + escapeHtml(risk ? st.at_risk.join(". ") + "." : avg == null
             ? "Your average shows here once your teacher returns grades."
             : sd.mode === "weighted" ? "Each category counts for its share. Missing work counts as 0." : "Counts graded work, and missing work as 0.") + "</p>" +
-          gradeBreakdown(sd) + "</div></section>";
+          gradeBreakdown(sd, cls.id) + "</div></section>";
       }
     }
     el.innerHTML =
@@ -1389,11 +1419,25 @@
   }
 
   // the per-category list behind a weighted standing, folded away so the card stays quiet
-  function gradeBreakdown(sd) {
+  // under each category: the graded and missing work that makes up its percentage
+  function gradeBreakdown(sd, classId) {
     if (!sd || sd.mode !== "weighted" || !Array.isArray(sd.categories) || !sd.categories.length) return "";
+    var mine = taskState.tasks.filter(function (t) { return String(t.classroom_id) === String(classId); });
     var rows = sd.categories.map(function (k) {
+      var items = mine.filter(function (t) {
+        return String(t.category_id) === String(k.id) && (t.submission_status === "graded" || t.submission_status === "missing");
+      }).sort(function (a, b) { return String(a.due_at || "").localeCompare(String(b.due_at || "")); });
+      var itemsHtml = items.map(function (t) {
+        return t.submission_status === "missing"
+          ? '<li class="is-missing"><span>' + escapeHtml(t.title) + "</span><span>Missing, counts as 0</span></li>"
+          : "<li><span>" + escapeHtml(t.title) + "</span><span>" + escapeHtml(scoreText(t.score)) + "/" + escapeHtml(scoreText(t.max_score)) + "</span></li>";
+      }).join("");
+      var fix = items.filter(function (t) { return t.submission_status === "missing" && t.can_submit !== false; })[0];
+      var hint = fix ? '<p class="gr-s-hint">Turn in ' + escapeHtml(fix.title) + " to raise this.</p>" : "";
       return '<li><span class="gr-s-name">' + escapeHtml(k.name) + '</span><span class="gr-s-w">' + escapeHtml(k.weight) + "%</span>" +
-        '<span class="gr-s-avg">' + (k.average == null ? "—" : escapeHtml(Math.round(Number(k.average) * 10) / 10) + "%") + "</span></li>";
+        '<span class="gr-s-avg">' + (k.average == null ? "—" : escapeHtml(Math.round(Number(k.average) * 10) / 10) + "%") + "</span>" +
+        (itemsHtml ? '<ul class="gr-s-items" aria-label="' + escapeHtml(k.name) + ' work">' + itemsHtml + "</ul>" + hint
+          : '<p class="gr-s-hint">Nothing graded or missing here yet.</p>') + "</li>";
     }).join("");
     var foot = sd.partial ? '<p class="gr-s-note">Some categories have no grades yet, so this is your standing so far.</p>' : "";
     return '<details class="gr-s"><summary>How this is calculated</summary>' +
@@ -1638,17 +1682,23 @@
           });
         };
 
+        var updating = target.submission_status === "submitted";
+        var turnInLabel = updating ? "Update" : "Turn in";
+        var lateNote = scLateNote(target);
+        var maxPoints = Number(target.max_score);
         openModal({
-          title: "Submit Work — " + target.title,
+          title: (updating ? "Update " : "Turn in ") + target.title,
           subtitle:
             target.class_code +
             " • " +
             target.classroom_title +
-            " • Max: " +
-            target.max_score +
-            " pts",
-          saveLabel: "Turn In Work",
+            " • " +
+            scoreText(target.max_score) + (maxPoints === 1 ? " point" : " points"),
+          saveLabel: turnInLabel,
           bodyHtml: [
+            lateNote
+              ? '<p id="ctask-late-note" class="' + (lateNote.late ? "form-message is-error" : "section-note") + '" style="margin:0;">' + escapeHtml(lateNote.text) + "</p>"
+              : "",
             '<div style="padding:0.75rem;border-radius:8px;background:rgba(255,255,255,0.04);">',
             '  <div class="section-note" style="margin-bottom:0.25rem;">Instructions</div>',
             "  <div>" + escapeHtml(target.description) + "</div>",
@@ -1700,10 +1750,13 @@
 
             postTaskAction(form)
               .then(function (data) {
-                if (window.motionPulse) window.motionPulse(saveBtn); closeModal();
-                showNotice(notice, data.message || "Submission saved!", false);
-                // the task's copy on the Tasks page moves to In review
+                if (window.motionPulse) window.motionPulse(saveBtn);
+                closeModal();
+                // the task's copy on the Tasks page moves to In review, and Today refreshes
                 window.dispatchEvent(new CustomEvent("studyhub:class-task-submitted", { detail: { taskId: taskId } }));
+                showNotice(byId("student-classroom-notice"), data.message || "Submission saved!", false);
+                // the list moves the item to Turned in, and the grade card drops it from the missing count
+                loadStudentStanding();
                 return loadClassroomTasks();
               })
               .catch(function (err) {
@@ -1712,7 +1765,7 @@
               .then(function () {
                 saving = false;
                 saveBtn.disabled = false;
-                saveBtn.textContent = "Turn In Work";
+                saveBtn.textContent = turnInLabel;
               });
           }
         });

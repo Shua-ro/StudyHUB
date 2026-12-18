@@ -1050,9 +1050,11 @@ function asset(string $path): string
               required
               maxlength="12"
               placeholder="Enter teacher's class code"
+              aria-describedby="class-join-error"
               autocomplete="off"
             />
           </div>
+          <p id="class-join-error" class="form-message is-error" role="alert" hidden></p>
           <button type="submit">Join class</button>
           <button type="button" class="classroom-button" id="class-join-cancel">
             Cancel

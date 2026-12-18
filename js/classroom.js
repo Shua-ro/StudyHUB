@@ -135,14 +135,25 @@
         joinForm.reset();
         joinForm.hidden = true;
         hideNotice(studentNotice);
+        showJoinError("");
       });
     }
+
+    var joinError = byId("class-join-error");
+    var showJoinError = function (message) {
+      if (!joinError) return;
+      joinError.textContent = message;
+      joinError.hidden = !message;
+      if (joinCodeInput) joinCodeInput.setAttribute("aria-invalid", message ? "true" : "false");
+      if (message && joinCodeInput) joinCodeInput.focus();
+    };
 
     if (joinForm && !joinForm.dataset.bound) {
       joinForm.dataset.bound = "1";
       joinForm.addEventListener("submit", function (e) {
         e.preventDefault();
         hideNotice(studentNotice);
+        showJoinError("");
 
         postAction({
           action: "join_class",
@@ -155,7 +166,8 @@
             return loadClassroom();
           })
           .catch(function (err) {
-            showNotice(studentNotice, err.message, true);
+            // a wrong code is a problem with the field, so say so next to it
+            showJoinError(err.message === "Class code not found." ? "Class code not found. Check it with your teacher." : err.message);
           });
       });
     }

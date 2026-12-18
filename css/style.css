@@ -3344,6 +3344,11 @@ tfoot td {
   font-size: 0.875rem;
 }
 
+.classroom-notice[data-tone="error"] {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 .classroom-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
@@ -6369,6 +6374,14 @@ body:has(#assistant) #app {
 #student-home .sh-hw-empty { color: var(--text-3); margin: var(--space-3) 0; }
 #student-home .sh-later { margin-top: var(--space-4); }
 #student-home .sh-later summary { cursor: pointer; color: var(--text-2); font-weight: 600; padding: var(--space-2) 0; }
+#student-home .sh-hw-group th {
+  padding: var(--space-4) var(--space-2) var(--space-1);
+  color: var(--text-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+#student-home .sh-hw-group.is-overdue th { color: var(--danger); }
+#student-home .sh-hw-count { color: var(--text-3); font-weight: 500; }
 
 /* what to do next: the page's one loud element */
 #student-home .sh-next {
@@ -6471,6 +6484,8 @@ body:has(#assistant) #app {
   #student-home .sh-hw-title { grid-column: 1; grid-row: 1 / span 2; }
   #student-home .sh-hw-status { grid-column: 2; grid-row: 1; text-align: right; }
   #student-home .sh-hw td.sh-hw-due { grid-column: 2; grid-row: 2; }
+  #student-home .sh-hw tr.sh-hw-group { display: block; padding: 0; border-bottom: 0; }
+  #student-home .sh-hw-group th { display: block; padding: var(--space-4) 0 var(--space-1); border-bottom: 0; }
 }
 
 /* ---------------------------------------------------------------------------

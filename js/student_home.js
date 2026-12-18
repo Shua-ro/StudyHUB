@@ -1,5 +1,6 @@
 // student home (#dashboard): the student's homework across their classes.
-//   left: one tile per class, then the homework table (missing, to do, turned in, graded)
+//   left: one tile per class, then the homework table: overdue or missing, due today, due this week,
+//         and (folded away) later work and what's already turned in or graded
 //   right: the one piece of homework to do next, and the standing in each class
 // the student can't change any of these: deadlines, Missing, late penalties and the standing
 // are decided on the server (includes/assignment_rules.php) and come from api/gradebook.php
@@ -8,7 +9,7 @@
 
   var API = "api/gradebook.php?view=student";
   var SOON_HOURS = 48;     // due within this: shown in the warning colour
-  var WEEK_HOURS = 168;    // due later than this: folded under "Later"
+  var WEEK_DAYS = 7;       // due more than this many days from today: folded under "Later"
   var GRADED_SHOWN = 3;    // most recent grades shown in the table
   var TILE_TONES = 4;      // class tiles cycle through this many colours
 
@@ -74,20 +75,33 @@
 
   // ---- homework rows ----
 
+  // whole calendar days from today to the deadline (0 = today, negative = already past, Infinity = no deadline)
+  function daysAway(value) {
+    var d = toDate(value);
+    if (!d || isNaN(d)) return Infinity;
+    var now = new Date();
+    return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) -
+      new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  }
+
   function collect(classes) {
-    var missingOpen = [], missingClosed = [], todo = [], later = [], turnedIn = [], graded = [];
+    var missingOpen = [], missingClosed = [], overdue = [], today = [], week = [], later = [], turnedIn = [], graded = [];
     classes.forEach(function (c) {
       c.missing.forEach(function (w) { (w.can_submit ? missingOpen : missingClosed).push(w); });
-      c.due_soon.forEach(function (w) { (hoursLeft(w.due_at) > WEEK_HOURS ? later : todo).push(w); });
+      c.due_soon.forEach(function (w) {
+        var days = daysAway(w.due_at);
+        // a deadline that just passed but hasn't been marked Missing yet still belongs with the overdue work
+        (hoursLeft(w.due_at) < 0 ? overdue : days <= 0 ? today : days <= WEEK_DAYS ? week : later).push(w);
+      });
       (c.turned_in || []).forEach(function (w) { turnedIn.push(w); });
       c.returned.forEach(function (w) { graded.push(w); });
     });
     var byDue = function (a, b) { return String(a.due_at || "9999").localeCompare(String(b.due_at || "9999")); };
-    missingOpen.sort(byDue); missingClosed.sort(byDue); todo.sort(byDue); later.sort(byDue);
+    missingOpen.sort(byDue); missingClosed.sort(byDue); overdue.sort(byDue); today.sort(byDue); week.sort(byDue); later.sort(byDue);
     turnedIn.sort(function (a, b) { return String(b.submitted_at).localeCompare(String(a.submitted_at)); });
     graded.sort(function (a, b) { return String(b.graded_at).localeCompare(String(a.graded_at)); });
-    return { missingOpen: missingOpen, missingClosed: missingClosed, todo: todo, later: later,
-      turnedIn: turnedIn, graded: graded.slice(0, GRADED_SHOWN) };
+    return { missingOpen: missingOpen, missingClosed: missingClosed, overdue: overdue, today: today, week: week,
+      later: later, turnedIn: turnedIn, graded: graded.slice(0, GRADED_SHOWN) };
   }
 
   function row(w, kind) {
@@ -102,7 +116,8 @@
     } else if (kind === "todo") {
       status = "To do";
       due = dayText(w.due_at, true);
-      if (hoursLeft(w.due_at) < SOON_HOURS) dueClass = " is-soon";
+      if (hoursLeft(w.due_at) < 0) dueClass = " is-missing";
+      else if (hoursLeft(w.due_at) < SOON_HOURS) dueClass = " is-soon";
     } else if (kind === "turned_in") {
       status = w.is_late ? "Turned in late" : "Turned in";
       due = "Turned in " + lower(dayText(w.submitted_at));
@@ -123,25 +138,44 @@
     );
   }
 
+  var HEAD = '<thead><tr><th scope="col">Homework</th><th scope="col">Status</th>' +
+    '<th scope="col" class="sh-hw-due">Due</th></tr></thead>';
+
   function table(rows) {
-    return '<table class="sh-hw"><thead><tr><th scope="col">Homework</th>' +
-      '<th scope="col">Status</th><th scope="col" class="sh-hw-due">Due</th></tr></thead>' +
-      "<tbody>" + rows.join("") + "</tbody></table>";
+    return '<table class="sh-hw">' + HEAD + "<tbody>" + rows.join("") + "</tbody></table>";
+  }
+
+  // one table so the columns line up, with a heading row for each group that has work in it
+  function groupBody(title, items, tone) {
+    return '<tbody><tr class="sh-hw-group' + (tone ? " is-" + tone : "") + '"><th scope="colgroup" colspan="3">' + esc(title) +
+      ' <span class="sh-hw-count">' + items.length + "</span></th></tr>" + items.join("") + "</tbody>";
   }
 
   function homework(h) {
-    var rows = []
-      .concat(h.missingOpen.map(function (w) { return row(w, "missing"); }))
-      .concat(h.missingClosed.map(function (w) { return row(w, "closed"); }))
-      .concat(h.todo.map(function (w) { return row(w, "todo"); }))
-      .concat(h.turnedIn.map(function (w) { return row(w, "turned_in"); }))
+    var overdue = h.missingOpen.map(function (w) { return row(w, "missing"); })
+      .concat(h.overdue.map(function (w) { return row(w, "todo"); }))
+      .concat(h.missingClosed.map(function (w) { return row(w, "closed"); }));
+    var today = h.today.map(function (w) { return row(w, "todo"); });
+    var week = h.week.map(function (w) { return row(w, "todo"); });
+    var done = h.turnedIn.map(function (w) { return row(w, "turned_in"); })
       .concat(h.graded.map(function (w) { return row(w, "graded"); }));
-    var html = rows.length
-      ? table(rows)
-      : '<p class="sh-hw-empty">No homework right now. New work from your teachers shows up here.</p>';
+    var html = "";
+    if (overdue.length || today.length || week.length) {
+      html = '<table class="sh-hw">' + HEAD +
+        (overdue.length ? groupBody("Overdue / Missing", overdue, "overdue") : "") +
+        (today.length ? groupBody("Due today", today) : "") +
+        (week.length ? groupBody("Due this week", week) : "") + "</table>";
+    } else if (h.later.length || done.length) {
+      html = '<p class="sh-hw-empty">Nothing is due in the next ' + WEEK_DAYS + " days.</p>";
+    } else {
+      html = '<p class="sh-hw-empty">No homework right now. New work from your teachers shows up here.</p>';
+    }
     if (h.later.length) {
-      html += '<details class="sh-later"><summary>Due later (' + h.later.length + ")</summary>" +
+      html += '<details class="sh-later"><summary>Later (' + h.later.length + ")</summary>" +
         table(h.later.map(function (w) { return row(w, "todo"); })) + "</details>";
+    }
+    if (done.length) {
+      html += '<details class="sh-later"><summary>Turned in and graded (' + done.length + ")</summary>" + table(done) + "</details>";
     }
     return html;
   }
@@ -282,6 +316,12 @@
     if (turnIn) return openTurnIn(turnIn.getAttribute("data-sh-class"), turnIn.getAttribute("data-sh-turn-in"));
     var btn = e.target.closest("[data-sh-open]");
     if (btn) openClassroom(btn.getAttribute("data-sh-class"));
+  });
+
+  // work turned in from Classroom: Today shows it as turned in the next time it's opened
+  // (and straight away if it's open)
+  window.addEventListener("studyhub:class-task-submitted", function () {
+    load();
   });
 
   document.addEventListener("section:shown", function (e) {
