@@ -3891,28 +3891,87 @@ const nav = document.querySelector(".primary-nav");
 // follows aria-current however it gets set (goToSection, the class list, routing).
 (function navIndicator() {
   if (!nav) return;
+  const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  // two green blobs, a head and a tail. at rest they sit on top of each other and
+  // look like one pill. on a move the head runs ahead and the tail follows a beat
+  // later; the goo filter (blur, then a hard alpha cut) melts them together, so the
+  // green flows between items like a drop of liquid instead of sliding as a block
+  const layer = document.createElement("span");
+  layer.className = "nav-goo";
+  layer.setAttribute("aria-hidden", "true");
+  const tail = document.createElement("span");
+  tail.className = "nav-indicator nav-indicator--tail";
   const pill = document.createElement("span");
   pill.className = "nav-indicator";
-  pill.setAttribute("aria-hidden", "true");
-  nav.prepend(pill);
+  layer.append(tail, pill);
+  nav.prepend(layer);
   nav.classList.add("has-indicator");
+
+  if (!document.getElementById("nav-goo-filter")) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "0");
+    svg.setAttribute("height", "0");
+    svg.setAttribute("aria-hidden", "true");
+    svg.style.position = "absolute";
+    svg.innerHTML =
+      '<filter id="nav-goo-filter"><feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b"/>' +
+      '<feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="g"/>' +
+      '<feComposite in="SourceGraphic" in2="g" operator="atop"/></filter>';
+    document.body.append(svg);
+  }
+
+  let last = null; // where the pill sat before, to flow from
+  let moves = 0;
 
   function place() {
     const link = nav.querySelector('a[aria-current="page"]');
     if (!link || !link.offsetParent) {
       pill.classList.remove("is-on");
+      tail.classList.remove("is-on");
+      last = null;
       return;
     }
     const n = nav.getBoundingClientRect();
     const r = link.getBoundingClientRect();
-    pill.style.width = r.width + "px";
-    pill.style.height = r.height + "px";
-    pill.style.transform = `translate(${r.left - n.left + nav.scrollLeft}px, ${r.top - n.top + nav.scrollTop}px)`;
-    pill.classList.add("is-on");
+    const x = r.left - n.left + nav.scrollLeft;
+    const y = r.top - n.top + nav.scrollTop;
+    const to = `translate(${x}px, ${y}px)`;
+    [pill, tail].forEach((el) => {
+      el.style.width = r.width + "px";
+      el.style.height = r.height + "px";
+      el.style.transform = to;
+      el.classList.add("is-on");
+    });
+    if (last && last.y !== y && pill.classList.contains("is-ready") && !calm()) {
+      const from = `translate(${x}px, ${last.y}px)`;
+      const id = ++moves;
+      layer.classList.add("is-moving");
+      pill.animate([{ transform: from }, { transform: to }], {
+        duration: 360,
+        easing: "cubic-bezier(.45,0,.2,1)",
+      });
+      // the tail is the neck: it stays joined to where the pill was, stretches to
+      // the head, thins in the middle like a pulled drop, then snaps in behind it
+      const h = r.height;
+      const top = Math.min(last.y, y);
+      const span = Math.abs(y - last.y) + h;
+      const at = (t, hh, sx) => ({ transform: `translate(${x}px, ${t}px) scaleX(${sx})`, height: hh + "px" });
+      tail
+        .animate([at(last.y, h, 1), { ...at(top, span, 0.55), offset: 0.45 }, { ...at(y, h, 0.8), offset: 0.8 }, at(y, h, 1)], {
+          duration: 420,
+          easing: "cubic-bezier(.5,0,.3,1)",
+        })
+        .finished.then(() => {
+          if (id === moves) layer.classList.remove("is-moving");
+        })
+        .catch(() => {});
+    }
+    last = { y };
   }
 
   place();
-  // first position without sliding, then turn the transition on
+  // first position without moving, then let moves animate
   requestAnimationFrame(() => requestAnimationFrame(() => pill.classList.add("is-ready")));
 
   new MutationObserver(place).observe(nav, {

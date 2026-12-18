@@ -10458,12 +10458,20 @@ body.tg-open {
   opacity: 0;
 }
 .nav-indicator.is-on { opacity: 1; }
+/* the move between items is the stretch in app.js (navIndicator); only a width
+   change, such as the sidebar resizing, still eases here */
 .nav-indicator.is-ready {
-  transition:
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    height 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    width 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: width 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* the head and tail blobs (navIndicator in app.js) sit in one layer; only while
+   they move, the goo filter melts them into one flowing drop */
+.nav-goo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.nav-goo.is-moving { filter: url(#nav-goo-filter); }
 .primary-nav.has-indicator ul { position: relative; z-index: 1; }
 .primary-nav.has-indicator a[aria-current="page"],
 :root[data-theme="dark"] .primary-nav.has-indicator a[aria-current="page"] {
