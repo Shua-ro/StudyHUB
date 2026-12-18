@@ -3,6 +3,7 @@
 // run: php tests/rules_test.php   (no database needed; exits 1 if anything fails)
 
 require __DIR__ . '/../includes/assignment_rules.php';
+require __DIR__ . '/../includes/task_rules.php';
 
 $failed = 0;
 $passed = 0;
@@ -223,6 +224,59 @@ check('earlier, nothing turned in', deadline_change_allowed('2026-12-10 17:00:00
 check('earlier, all work still on time', deadline_change_allowed('2026-12-10 17:00:00', '2026-12-08 17:00:00', '2026-12-07 10:00:00'), true);
 check('earlier would make work late', deadline_change_allowed('2026-12-10 17:00:00', '2026-12-08 17:00:00', '2026-12-09 10:00:00'), false);
 check('adding a deadline before work came in', deadline_change_allowed(null, '2026-12-08 17:00:00', '2026-12-09 10:00:00'), false);
+
+// ---- personal task workflow (matches TRANSITION_MATRIX in js/app.js) ----
+check('to do can be finished', allowed_task_transition('To do', 'Done'), true);
+check('to do cannot be archived', allowed_task_transition('To do', 'Archived'), false);
+check('to do cannot jump to review', allowed_task_transition('To do', 'In review'), false);
+check('in progress can be finished', allowed_task_transition('In progress', 'Done'), true);
+check('in progress can go back to to do', allowed_task_transition('In progress', 'To do'), true);
+check('in progress cannot be archived', allowed_task_transition('In progress', 'Archived'), false);
+check('in review can be finished', allowed_task_transition('In review', 'Done'), true);
+check('in review can go back to to do', allowed_task_transition('In review', 'To do'), true);
+check('done can be reopened', allowed_task_transition('Done', 'To do'), true);
+check('done can be archived', allowed_task_transition('Done', 'Archived'), true);
+check('done cannot go to in progress', allowed_task_transition('Done', 'In progress'), false);
+check('archived is final: in review', allowed_task_transition('Archived', 'In review'), false);
+check('archived is final: to do', allowed_task_transition('Archived', 'To do'), false);
+check('a status cannot move to itself', allowed_task_transition('To do', 'To do'), false);
+check('unknown status', allowed_task_transition('Somewhere', 'Done'), false);
+
+// ---- personal task input ----
+check('valid date', clean_task_date('2026-12-31'), '2026-12-31');
+check('no date', clean_task_date(''), null);
+check('null date', clean_task_date(null), null);
+throws('date in the wrong format', fn () => clean_task_date('not-a-date'));
+throws('date that does not exist', fn () => clean_task_date('2026-02-31'));
+throws('date with a time', fn () => clean_task_date('2026-12-31 10:00'));
+throws('date as a number', fn () => clean_task_date(20261231));
+check('estimate in minutes', clean_task_minutes(90), 90);
+check('estimate as a numeric string', clean_task_minutes('45'), 45);
+check('no estimate uses the default', clean_task_minutes(null), 60);
+check('empty estimate uses the default', clean_task_minutes(''), 60);
+check('the largest estimate', clean_task_minutes(6000), 6000);
+throws('negative estimate', fn () => clean_task_minutes(-2));
+throws('zero estimate', fn () => clean_task_minutes(0));
+throws('negative estimate as a string', fn () => clean_task_minutes('-2'));
+throws('estimate that is not a number', fn () => clean_task_minutes('soon'));
+throws('fractional estimate', fn () => clean_task_minutes(1.5));
+throws('estimate over 100 hours', fn () => clean_task_minutes(6001));
+throws('estimate as a list', fn () => clean_task_minutes([5]));
+
+// ---- task edit history: what changed, from and to ----
+$before = ['title' => 'Essay', 'subject' => 'English', 'description' => 'draft', 'due' => '2026-12-20', 'priority' => 'Medium'];
+check('priority and due date edit',
+    describe_task_changes($before, ['priority' => 'High', 'due' => '2026-12-22'] + $before),
+    'Priority: Medium → High; Due: Dec 20 → Dec 22');
+check('title edit', describe_task_changes($before, ['title' => 'Essay 2'] + $before), 'Title: Essay → Essay 2');
+$thisYear = ['due' => date('Y') . '-12-20'] + $before;   // no year is shown for a date in the current year
+check('due date added', describe_task_changes(['due' => null] + $before, $thisYear), 'Due: none → Dec 20');
+check('due date removed', describe_task_changes($thisYear, ['due' => null] + $before), 'Due: Dec 20 → none');
+check('due date in another year', describe_task_changes($before, ['due' => '2027-01-05'] + $before), 'Due: Dec 20, 2026 → Jan 5, 2027');
+check('description edit is not quoted', describe_task_changes($before, ['description' => 'final draft'] + $before), 'Description changed');
+check('nothing changed', describe_task_changes($before, $before), 'No changes');
+check('long text is shortened', describe_task_changes($before, ['title' => str_repeat('x', 60)] + $before),
+    'Title: Essay → ' . str_repeat('x', 39) . '…');
 
 echo ($failed ? "FAILED" : "OK") . ": $passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

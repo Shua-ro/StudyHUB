@@ -6,6 +6,7 @@
 
 require __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/task_rules.php';   // same date and estimate checks as api/tasks.php
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -46,17 +47,6 @@ function required_text($value, $max, $what)
         throw new ImportError("$what is missing.");
     }
     return text($value, $max);
-}
-
-// "2026-12-31" -> "2026-12-31", anything else -> null
-function date_or_null($value)
-{
-    $value = (string) $value;
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
-        return null;
-    }
-    [$y, $m, $d] = array_map('intval', explode('-', $value));
-    return checkdate($m, $d, $y) ? $value : null;
 }
 
 // ISO timestamp from the browser -> "Y-m-d H:i:s" for MySQL (or now, if unreadable)
@@ -123,6 +113,15 @@ function clean_backup($data)
             throw new ImportError("Task #$n has an unknown status.");
         }
 
+        // the same checks as api/tasks.php: a bad date or estimate rejects the whole file
+        try {
+            $due      = clean_task_date($t['dueDate'] ?? null, "Task #$n due date");
+            $reminder = clean_task_date($t['reminderDate'] ?? null, "Task #$n reminder date");
+            $minutes  = clean_task_minutes($t['estimatedMinutes'] ?? null);
+        } catch (InvalidArgumentException $e) {
+            throw new ImportError(str_replace('Estimated time', "Task #$n estimated time", $e->getMessage()));
+        }
+
         $tags = is_array($t['tags'] ?? null)
             ? array_filter(array_map(fn ($tag) => text($tag, 40), $t['tags']), 'strlen')
             : [];
@@ -131,12 +130,12 @@ function clean_backup($data)
             'title'       => required_text($t['title'] ?? null, 100, "Task #$n title"),
             'subject'     => required_text($t['subject'] ?? null, 80, "Task #$n subject"),
             'description' => text($t['description'] ?? '', 5000),
-            'due'         => date_or_null($t['dueDate'] ?? ''),
+            'due'         => $due,
             'priority'    => pick($t['priority'] ?? null, PRIORITIES, 'Medium'),
             'status'      => $status,
-            'minutes'     => max(1, min(6000, (int) ($t['estimatedMinutes'] ?? 60))),
+            'minutes'     => $minutes,
             'tags'        => $tags ? mb_substr(implode(',', $tags), 0, 255) : null,
-            'reminder'    => date_or_null($t['reminderDate'] ?? ''),
+            'reminder'    => $reminder,
             'created'     => datetime_or_now($t['createdAt'] ?? null),
             'history'     => $history,
         ];

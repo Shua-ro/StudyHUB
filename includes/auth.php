@@ -11,6 +11,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/permissions.php';
+require_once __DIR__ . '/integrity.php';
 
 // why current_user() last returned null: '' | 'signed_out' | 'pending' | 'suspended' | 'banned'
 $GLOBALS['AUTH_FAILURE'] = '';
@@ -61,6 +62,7 @@ function current_user(): ?array
     // keep the session copy up to date (role changes etc)
     $_SESSION['user']['name'] = $user['name'];
     $_SESSION['user']['role'] = $user['role'];
+    ensure_integrity_schema($conn);   // foreign keys on user-owned tables, once
     return $user;
 }
 

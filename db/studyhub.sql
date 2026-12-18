@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS app_settings (
 INSERT IGNORE INTO app_settings (setting_key, setting_value) VALUES
   ('allow_signups', '1'),
   ('allow_teacher_signups', '1'),
-  ('schema_class_rules', '3');
+  ('schema_class_rules', '3'),
+  ('schema_integrity', '1');
 
 CREATE TABLE IF NOT EXISTS announcements (
   id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -90,7 +91,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   KEY idx_tasks_user_status (user_id, status),
   KEY idx_tasks_user_due    (user_id, due_date),
   -- a classroom task copied into a student's list ("CTASK-<classroom_tasks.id>"), once per student
-  UNIQUE KEY uq_tasks_class_link (user_id, classroom_assignment_id)
+  UNIQUE KEY uq_tasks_class_link (user_id, classroom_assignment_id),
+  CONSTRAINT fk_tasks_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS task_history (
@@ -119,7 +122,9 @@ CREATE TABLE IF NOT EXISTS schedules (
   updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_schedules_user (user_id),
-  KEY idx_schedules_user_day (user_id, day)
+  KEY idx_schedules_user_day (user_id, day),
+  CONSTRAINT fk_schedules_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS notes (
@@ -131,7 +136,9 @@ CREATE TABLE IF NOT EXISTS notes (
   created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_notes_user (user_id)
+  KEY idx_notes_user (user_id),
+  CONSTRAINT fk_notes_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS user_preferences (
@@ -143,7 +150,9 @@ CREATE TABLE IF NOT EXISTS user_preferences (
   sort_direction  ENUM('asc','desc') NOT NULL DEFAULT 'asc',
   page_size       ENUM('5','10','15') NOT NULL DEFAULT '5',
   updated_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (user_id)
+  PRIMARY KEY (user_id),
+  CONSTRAINT fk_userprefs_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS user_pomodoro_preferences (
@@ -152,7 +161,9 @@ CREATE TABLE IF NOT EXISTS user_pomodoro_preferences (
   short_duration INT UNSIGNED    NOT NULL DEFAULT 300,
   long_duration  INT UNSIGNED    NOT NULL DEFAULT 900,
   updated_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (user_id)
+  PRIMARY KEY (user_id),
+  CONSTRAINT fk_pomodoroprefs_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS audit_log (

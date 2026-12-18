@@ -4,6 +4,7 @@
 require __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/tasks.php';   // search_tasks()
+require_once __DIR__ . '/../includes/task_rules.php';   // validation, status workflow, audit text
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -24,18 +25,12 @@ function task_number($id)
 function find_task($conn, $taskId, $userId)
 {
     $stmt = mysqli_prepare($conn,
-        'SELECT id, title, status, classroom_assignment_id FROM tasks WHERE id = ? AND user_id = ?');
+        'SELECT id, title, subject, description, due_date, priority, status, classroom_assignment_id
+         FROM tasks WHERE id = ? AND user_id = ?');
     mysqli_stmt_bind_param($stmt, 'ii', $taskId, $userId);
     mysqli_stmt_execute($stmt);
     $result = mysqli_stmt_get_result($stmt);
     return mysqli_fetch_assoc($result);
-}
-
-// "2026-12-31" or null
-function clean_date($value)
-{
-    $value = (string) $value;
-    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
 }
 
 function write_audit($conn, $userId, $action, $entityType, $entityId, $details = '')
@@ -71,8 +66,8 @@ if (!is_array($input)) {
 }
 
 $action     = $input['action'] ?? '';
-$priorities = ['Low', 'Medium', 'High'];
-$statuses   = ['To do', 'In progress', 'In review', 'Done', 'Archived'];
+$priorities = TASK_PRIORITIES;
+$statuses   = TASK_STATUSES;
 
 try {
 
@@ -87,11 +82,15 @@ try {
         }
 
         $description = (string) ($t['description'] ?? '');
-        $dueDate     = clean_date($t['dueDate'] ?? '');
+        try {
+            $dueDate  = clean_task_date($t['dueDate'] ?? null, 'The due date');
+            $reminder = clean_task_date($t['reminderDate'] ?? null, 'The reminder date');
+            $minutes  = clean_task_minutes($t['estimatedMinutes'] ?? null);
+        } catch (InvalidArgumentException $e) {
+            reply(['ok' => false, 'message' => $e->getMessage()], 400);
+        }
         $priority    = in_array($t['priority'] ?? '', $priorities, true) ? $t['priority'] : 'Medium';
-        $minutes     = max(1, (int) ($t['estimatedMinutes'] ?? 60));
         $tags        = is_array($t['tags'] ?? null) ? mb_substr(implode(',', $t['tags']), 0, 255) : null;
-        $reminder    = clean_date($t['reminderDate'] ?? '');
 
         $sql = 'INSERT INTO tasks
                   (user_id, title, subject, description, due_date, priority, estimated_minutes, tags, reminder_date)
@@ -122,7 +121,8 @@ try {
             $stmt = mysqli_prepare($conn, 'UPDATE tasks SET priority = ? WHERE id = ? AND user_id = ?');
             mysqli_stmt_bind_param($stmt, 'sii', $priority, $taskId, $userId);
             mysqli_stmt_execute($stmt);
-            write_audit($conn, $userId, 'UPDATE', 'task', 'TASK-' . $taskId, "Priority: $priority");
+            write_audit($conn, $userId, 'UPDATE', 'task', 'TASK-' . $taskId,
+                describe_task_changes(['priority' => $task['priority']], ['priority' => $priority]));
             reply(['ok' => true]);
         }
 
@@ -132,7 +132,14 @@ try {
             reply(['ok' => false, 'message' => 'Title and subject are required.'], 400);
         }
         $description = (string) ($u['description'] ?? '');
-        $dueDate     = clean_date($u['dueDate'] ?? '');
+        try {
+            $dueDate = clean_task_date($u['dueDate'] ?? null, 'The due date');
+            if (array_key_exists('estimatedMinutes', $u)) {
+                clean_task_minutes($u['estimatedMinutes']);   // not stored on edit, but a bad value is still a bad request
+            }
+        } catch (InvalidArgumentException $e) {
+            reply(['ok' => false, 'message' => $e->getMessage()], 400);
+        }
         $priority    = in_array($u['priority'] ?? '', $priorities, true) ? $u['priority'] : 'Medium';
 
         $sql = 'UPDATE tasks
@@ -144,7 +151,12 @@ try {
         mysqli_stmt_execute($stmt);
 
         $entityId = 'TASK-' . $taskId;
-        write_audit($conn, $userId, 'UPDATE', 'task', $entityId, "Title: $title, Subject: $subject");
+        write_audit($conn, $userId, 'UPDATE', 'task', $entityId, describe_task_changes(
+            ['title' => $task['title'], 'subject' => $task['subject'], 'description' => $task['description'],
+             'due' => $task['due_date'], 'priority' => $task['priority']],
+            ['title' => $title, 'subject' => $subject, 'description' => $description,
+             'due' => $dueDate, 'priority' => $priority]
+        ));
         reply(['ok' => true]);
     }
 
@@ -168,6 +180,11 @@ try {
         $classMoves = ['To do>In progress', 'In progress>To do', 'Done>Archived'];
         if ($task['classroom_assignment_id'] !== null && !in_array("$previous>$next", $classMoves, true)) {
             reply(['ok' => false, 'message' => 'Turn in your work in Classroom; this task moves on its own when you do.'], 409);
+        }
+
+        // a personal task follows the same workflow as the checklist screen (TRANSITION_MATRIX in js/app.js)
+        if ($task['classroom_assignment_id'] === null && !allowed_task_transition($previous, $next)) {
+            reply(['ok' => false, 'message' => "A task can't go from \"$previous\" to \"$next\"."], 409);
         }
 
         $stmt = mysqli_prepare($conn, 'UPDATE tasks SET status = ? WHERE id = ? AND user_id = ?');

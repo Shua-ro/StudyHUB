@@ -6,6 +6,7 @@
 require __DIR__ . '/../includes/auth.php';
 require __DIR__ . '/../includes/settings.php';
 require __DIR__ . '/../includes/avatars.php';
+require_once __DIR__ . '/../includes/user_files.php';
 require __DIR__ . '/../includes/notifications.php';
 require_once __DIR__ . '/../includes/audit.php';
 require __DIR__ . '/../includes/password_resets.php';
@@ -925,6 +926,7 @@ try {
 
         // their data goes too (history cascades with tasks)
         // audit + security logs stay, that's the record of what happened
+        $files = collect_user_files($conn, (int) $target['id']);   // photo + uploaded files, deleted once the rows are gone
         mysqli_begin_transaction($conn);
         foreach (['tasks', 'schedules', 'notes', 'user_preferences', 'user_pomodoro_preferences'] as $table) {
             $stmt = mysqli_prepare($conn, "DELETE FROM $table WHERE user_id = ?");
@@ -937,6 +939,7 @@ try {
         log_security_event('USER_DELETED', $me, $target['id'],
             role_label($target['role']) . " {$target['username']} deleted (reason: $reason)");
         mysqli_commit($conn);
+        delete_user_files($files);
         // their own notifications went with the account (cascade); clear the ones about them
         resolve_notifications($conn, 'teacher_pending', 'user', 'USER-' . $target['id']);
 

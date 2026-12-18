@@ -8,6 +8,10 @@
 const SUBMISSION_MAX_BYTES = 10 * 1024 * 1024; // per file, 10 MB
 const SUBMISSION_MAX_FILES = 10;               // per submission
 
+// code a web server would run if it found it by URL. these are stored with .txt added, so a host that
+// ignores uploads/.htaccess still can't run them. the student sees (and downloads) the name they sent
+const SUBMISSION_UNSAFE_STORED_EXT = ['php', 'phtml', 'phar', 'pht'];
+
 const SUBMISSION_ALLOWED_EXT = [
     'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'ods', 'odp', 'rtf',
     'txt', 'md', 'csv',
@@ -178,6 +182,9 @@ function store_submission_upload(array $file)
     $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
 
     $stored = bin2hex(random_bytes(16)) . '.' . $ext;
+    if (in_array($ext, SUBMISSION_UNSAFE_STORED_EXT, true)) {
+        $stored .= '.txt';
+    }
     if (!move_uploaded_file($file['tmp_name'], submission_upload_dir() . '/' . $stored)) {
         throw new RuntimeException('Could not save the uploaded file.');
     }
