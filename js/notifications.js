@@ -1,5 +1,5 @@
 // the bell in the header: unread count, a panel with the newest notifications,
-// mark as read, and clicking one opens the page it's about.
+// mark as read, and clicking one opens the item it's about (see "deep links" below).
 // the count is polled every minute while the tab is visible (no websockets on XAMPP).
 // notifications themselves are created on the server (includes/notifications.php)
 (function () {
@@ -23,6 +23,7 @@
     task_assigned: ["i-check", "info"],
     class_post: ["i-megaphone", "purple"],
     work_graded: ["i-check-circle", "brand"],
+    work_due_soon: ["i-hourglass", "warning"],
     work_submitted: ["i-inbox", "info"],
     student_joined: ["i-users", "brand"],
     join_requested: ["i-users", "warning"],
@@ -197,8 +198,8 @@
     const n = state.items.find((x) => x.id === id);
     markRead(id);
     close(false);
-    // open the page it's about, if this role has that page
-    if (n?.link && typeof goToSection === "function" && goToSection(n.link)) {
+    // open the item it's about, if this role has that page
+    if (n?.link && openLink(n.link)) {
       // lets a page open the right tab (e.g. password requests on Users)
       document.dispatchEvent(new CustomEvent("notification:open", { detail: n }));
       window.scrollTo({ top: 0 });
@@ -206,6 +207,63 @@
       toggle.focus();
     }
   });
+
+  // ---------- deep links ----------
+  // a notification's link is a hash: a page, or a page and an item in it. app.js (routeFromUrl) opens the
+  // page, then each page opens the item, with the path after the page name:
+  //   student-classroom/class/12/task/45      this file, below
+  //   teacher-classroom/class/12/tab/people   js/teacher_classroom.js
+  //   teacher-submissions/sub/88              this file, below
+  // links saved before this existed are just a page name, which still works. so does a path
+  // the page doesn't know: it shows the page.
+
+  function openLink(link) {
+    if (typeof routeFromUrl !== "function") return false;
+    if (!document.querySelector(`#app > section[id="${link.split("/")[0]}"]`)) return false;   // this role doesn't have that page
+    // a history step, so Back returns to where the bell was clicked
+    if (location.hash !== "#" + link) history.pushState(null, "", "#" + link);
+    routeFromUrl();
+    return true;
+  }
+
+  // the student's Classroom page: that class, with the task's details open. the class list may still be
+  // loading on the first visit, so try again for a few seconds, then settle for just the class
+  function openStudentItem(path) {
+    if (path[0] !== "class" || !path[1]) return;
+    var classId = path[1];
+    var taskId = path[2] === "task" ? path[3] : null;
+    var tries = 0;
+    (function attempt() {
+      var done = taskId ? window.showClassroomTask?.(classId, taskId) : window.showClassroomClass?.(classId);
+      if (done) return;
+      if (++tries < 40) setTimeout(attempt, 100);
+      else if (taskId) window.showClassroomClass?.(classId);
+    })();
+  }
+
+  // the Grading page: the grader, on that piece of work
+  function openGraderItem(path) {
+    if (path[0] === "sub" && /^\d+$/.test(path[1] || "")) window.teacherGrading?.openSubmission(path[1]);
+  }
+
+  function openItem(target) {
+    if (!target) return;
+    if (target.section === "student-classroom") openStudentItem(target.path);
+    else if (target.section === "teacher-submissions") openGraderItem(target.path);
+  }
+  document.addEventListener("route:path", (e) => openItem(e.detail));
+  // the first page load: the router ran before the page scripts were there
+  document.addEventListener("DOMContentLoaded", () => openItem(window.routeTarget));
+
+  // closing the grader leaves the page's own link, so a refresh doesn't open it again
+  let graderWasOpen = false;
+  new MutationObserver(() => {
+    const open = document.body.classList.contains("tg-open");
+    if (graderWasOpen && !open && location.hash.indexOf("#teacher-submissions/") === 0) {
+      history.replaceState(null, "", "#teacher-submissions");
+    }
+    graderWasOpen = open;
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !panel.hidden) {

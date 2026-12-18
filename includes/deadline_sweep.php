@@ -7,6 +7,7 @@
 //   3. recomputes standing in that class and warns the teacher (and student) about anyone
 //      who is now at risk (rules: includes/assignment_rules.php)
 //   4. writes it to the audit log as an AUTO_ action
+// and, before a deadline, reminds each student who hasn't turned the work in (notify_due_soon).
 //
 // it is safe to run any number of times: a closed assignment is never touched again,
 // and a database lock stops two sweeps from running at once.
@@ -39,7 +40,7 @@ function sweep_audit($conn, int $userId, string $action, string $entityId, strin
 // returns what it did: closed assignments, work marked missing, students newly flagged at risk
 function run_deadline_sweep($conn): array
 {
-    $summary = ['closed' => 0, 'missing' => 0, 'at_risk' => 0, 'skipped' => false];
+    $summary = ['closed' => 0, 'missing' => 0, 'at_risk' => 0, 'due_soon' => 0, 'skipped' => false];
 
     ensure_class_rules_schema($conn);
     $lock = mysqli_fetch_row(mysqli_query($conn, "SELECT GET_LOCK('" . SWEEP_LOCK_NAME . "', 0)"))[0];
@@ -108,13 +109,19 @@ function run_deadline_sweep($conn): array
             notify_users($conn, $missingIds, 'work_missing',
                 'Missing: ' . $task['title'],
                 $task['class_title'] . ' · the deadline passed and nothing was turned in',
-                'student-classroom', null, 'classroom_task', $entity);
+                'student-classroom/class/' . (int) $task['classroom_id'] . '/task/' . $taskId, null, 'classroom_task', $entity);
             notify_users($conn, [(int) $task['teacher_id']], 'deadline_closed',
                 'Deadline passed: ' . $task['title'],
                 $task['class_title'] . ' · ' . $turnedIn . ' turned in, ' . count($missingIds) . ' missing',
-                'teacher-classroom', null, 'classroom_task', $entity);
+                'teacher-classroom/class/' . (int) $task['classroom_id'] . '/tab/classwork', null, 'classroom_task', $entity);
             sweep_audit($conn, (int) $task['teacher_id'], 'AUTO_CLOSE', $entity,
                 'Deadline passed: ' . count($missingIds) . ' marked missing, ' . $turnedIn . ' turned in');
+        }
+
+        try {
+            $summary['due_soon'] = notify_due_soon($conn);
+        } catch (Throwable $e) {
+            error_log('due-soon reminders failed: ' . $e->getMessage());   // never blocks closing deadlines
         }
 
         // standings only change in classes where something was just marked missing
@@ -126,6 +133,37 @@ function run_deadline_sweep($conn): array
     }
 
     return $summary;
+}
+
+// "due tomorrow": every student with open, unsubmitted work due within the next 24 hours
+// gets one reminder per assignment (type work_due_soon). a student who already has one for
+// the assignment, read or not, isn't reminded again. returns how many reminders went out
+function notify_due_soon($conn): int
+{
+    ensure_notifications_table($conn);
+    $rows = mysqli_fetch_all(mysqli_query($conn,
+        "SELECT cs.student_id, ct.id, ct.title, ct.classroom_id, c.title AS class_title, ct.due_at,
+                TIMESTAMPDIFF(MINUTE, NOW(), ct.due_at) AS minutes_left
+         FROM classroom_tasks ct
+         INNER JOIN classrooms c ON c.id = ct.classroom_id
+         INNER JOIN classroom_submissions cs ON cs.task_id = ct.id AND cs.status = 'assigned'
+         WHERE ct.closed_at IS NULL AND ct.due_at IS NOT NULL
+           AND ct.due_at > NOW() AND ct.due_at <= NOW() + INTERVAL 24 HOUR
+           AND NOT EXISTS (SELECT 1 FROM notifications n
+                           WHERE n.user_id = cs.student_id AND n.type = 'work_due_soon'
+                             AND n.entity_type = 'classroom_task' AND n.entity_id = CONCAT('CTASK-', ct.id))
+         ORDER BY ct.due_at"), MYSQLI_ASSOC);
+
+    foreach ($rows as $row) {
+        $hours = (int) ceil(((int) $row['minutes_left']) / 60);
+        $left  = $hours <= 1 ? 'in under an hour' : 'in about ' . $hours . ' hours';
+        notify_users($conn, [(int) $row['student_id']], 'work_due_soon',
+            'Due soon: ' . $row['title'],
+            $row['class_title'] . ' · due ' . $left . ' (' . date('D g:i A', strtotime($row['due_at'])) . ') and not turned in yet',
+            'student-classroom/class/' . (int) $row['classroom_id'] . '/task/' . (int) $row['id'],
+            null, 'classroom_task', 'CTASK-' . (int) $row['id']);
+    }
+    return count($rows);
 }
 
 // warns the teacher and the student about every at-risk student in a class
@@ -143,10 +181,10 @@ function flag_at_risk_students($conn, int $classroomId, string $classTitle, int 
         $entity = 'CLASS-' . $classroomId . '-STUDENT-' . $standing['student_id'];
         notify_users($conn, [$teacherId], 'student_at_risk',
             $standing['name'] . ' is at risk in ' . $classTitle, $why,
-            'teacher-dashboard', null, 'class_student', $entity);
+            'teacher-classroom/class/' . $classroomId . '/tab/gradebook', null, 'class_student', $entity);
         notify_users($conn, [(int) $standing['student_id']], 'student_at_risk',
             'You are at risk in ' . $classTitle, $why,
-            'dashboard', null, 'class_student', $entity);
+            'student-classroom/class/' . $classroomId, null, 'class_student', $entity);
     }
     return $count;
 }

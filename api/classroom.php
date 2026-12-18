@@ -368,7 +368,7 @@ try {
                 'join_requested',
                 $user['name'] . ' asked to join ' . $classroom['title'],
                 'Approve or decline it in the class\'s People tab.',
-                'teacher-classroom',
+                'teacher-classroom/class/' . $classroomId . '/tab/people',
                 $userId,
                 'join_request',
                 'CLASS-' . $classroomId . '-U' . $userId
@@ -400,6 +400,8 @@ try {
                 notify_users($conn, [$studentId], 'join_declined', 'Your request to join ' . $class['title'] . ' was declined',
                     'If you think this is a mistake, talk to your teacher.', 'student-classroom', $userId,
                     'join_request', 'CLASS-' . $classroomId . '-U' . $studentId);
+                // the teacher's "asked to join" is dealt with: it stops showing as unread on the bell
+                resolve_notifications($conn, 'join_requested', 'join_request', 'CLASS-' . $classroomId . '-U' . $studentId);
                 reply(['ok' => true, 'message' => 'Request declined.']);
             }
 
@@ -419,8 +421,10 @@ try {
             }
             write_audit($conn, $userId, 'JOIN_APPROVED', 'classroom', 'CLASS-' . $classroomId, 'student ' . $studentId);
             notify_users($conn, [$studentId], 'join_approved', 'You joined ' . $class['title'],
-                'Your teacher approved your request. The class\'s work is on your Classroom page.', 'student-classroom',
+                'Your teacher approved your request. The class\'s work is on your Classroom page.',
+                'student-classroom/class/' . $classroomId,
                 $userId, 'classroom_member', 'CLASS-' . $classroomId . '-U' . $studentId);
+            resolve_notifications($conn, 'join_requested', 'join_request', 'CLASS-' . $classroomId . '-U' . $studentId);
             reply(['ok' => true, 'message' => 'Approved. They are in the class now.']);
         }
 
@@ -609,7 +613,7 @@ try {
                 write_audit($conn, $userId, 'ASSIGN_TEACHER', 'classroom', 'CLASS-' . $id,
                     $class['title'] . ' now taught by ' . $teacher['display_name']);
                 notify_users($conn, [$teacherId], 'class_assigned', 'You were assigned to teach ' . $class['title'],
-                    null, 'teacher-classroom', $userId, 'classroom', 'CLASS-' . $id);
+                    null, 'teacher-classroom/class/' . $id, $userId, 'classroom', 'CLASS-' . $id);
             }
             reply(['ok' => true, 'message' => $class['title'] . ' is now taught by ' . $teacher['display_name'] . '.']);
         }
@@ -731,7 +735,7 @@ try {
                 'class_post',
                 $classTitle . ': ' . $title,
                 mb_strimwidth($content, 0, 140, '…'),
-                'student-classroom',
+                'student-classroom/class/' . $classroomId,
                 $userId,
                 'classroom_post',
                 'POST-' . $newId

@@ -613,7 +613,7 @@ try {
                 'New task in ' . ($class[0]['title'] ?? 'your class') . ': ' . $title,
                 deadline_text($dueAt, $latePolicy, $penaltyPct)
                     . ($uploads ? ' · ' . count($uploads) . (count($uploads) === 1 ? ' file' : ' files') : ''),
-                'student-classroom',
+                'student-classroom/class/' . $classroomId . '/task/' . $newId,
                 $userId,
                 'classroom_task',
                 'CTASK-' . $newId
@@ -768,7 +768,7 @@ try {
                     'task_assigned',
                     'Task updated in ' . $old['class_title'] . ': ' . $title,
                     implode(' · ', $changes),
-                    'student-classroom',
+                    'student-classroom/class/' . $classroomId . '/task/' . $taskId,
                     $userId,
                     'classroom_task',
                     'CTASK-' . $taskId
@@ -960,6 +960,7 @@ try {
                 delete_submission_file($f['file_path']);
             }
 
+            resolve_notifications($conn, 'work_due_soon', 'classroom_task', 'CTASK-' . $taskId, $userId);   // the reminder is done
             write_audit($conn, $userId, 'SUBMIT', 'classroom_task', 'CTASK-' . $taskId,
                 $isLate ? "Submitted work $daysLate day(s) late" : 'Submitted work on time');
 
@@ -981,7 +982,7 @@ try {
                         . ($isLate ? ' (late)' : ''),
                     $info[0]['class_title'] . ($fileCount ? ' · ' . $fileCount . ($fileCount === 1 ? ' file' : ' files') : '')
                         . ($isLate ? " · $daysLate day(s) late" : ''),
-                    'teacher-submissions',
+                    'teacher-submissions/sub/' . $submissionId,
                     $userId,
                     'classroom_submission',
                     'CSUB-' . $submissionId
@@ -1010,7 +1011,7 @@ try {
 
             $subRows = fetch_all_rows(
                 $conn,
-                'SELECT cs.id, cs.student_id, cs.status, cs.days_late, ct.max_score, ct.title,
+                'SELECT cs.id, cs.student_id, cs.task_id, cs.status, cs.days_late, ct.max_score, ct.title,
                         ct.late_policy, ct.late_penalty_pct, ct.classroom_id, c.title AS class_title, c.teacher_id
                  FROM classroom_submissions cs
                  INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
@@ -1064,7 +1065,7 @@ try {
                 ($regrade ? 'Your grade was updated: ' : 'Your work was graded: ') . $sub['title'],
                 'Score ' . $scoreText
                     . ($feedback !== '' ? ' · "' . mb_strimwidth($feedback, 0, 120, '…') . '"' : ''),
-                'student-classroom',
+                'student-classroom/class/' . (int) $sub['classroom_id'] . '/task/' . (int) $sub['task_id'],
                 $userId,
                 'classroom_submission',
                 'CSUB-' . $submissionId
@@ -1089,7 +1090,7 @@ try {
             $studentId = (int) ($in['student_id'] ?? 0);
             $rows = fetch_all_rows(
                 $conn,
-                'SELECT cs.id, cs.status, ct.title, c.title AS class_title
+                'SELECT cs.id, cs.status, ct.title, ct.classroom_id, c.title AS class_title
                  FROM classroom_submissions cs
                  INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                  INNER JOIN classrooms c ON c.id = ct.classroom_id
@@ -1109,7 +1110,8 @@ try {
                     'Excused from ' . $rows[0]['title']);
                 notify_users($conn, [$studentId], 'work_excused',
                     'You were excused from ' . $rows[0]['title'], $rows[0]['class_title'] . ' · it won\'t count toward your grade',
-                    'student-classroom', $userId, 'classroom_submission', 'CSUB-' . $rows[0]['id']);
+                    'student-classroom/class/' . (int) $rows[0]['classroom_id'] . '/task/' . $taskId,
+                    $userId, 'classroom_submission', 'CSUB-' . $rows[0]['id']);
             }
             reply(['ok' => true, 'message' => 'Excused.']);
         }
@@ -1124,7 +1126,7 @@ try {
             $studentId = (int) ($in['student_id'] ?? 0);
             $rows = fetch_all_rows(
                 $conn,
-                'SELECT cs.id, cs.status, ct.title, ct.closed_at, c.title AS class_title
+                'SELECT cs.id, cs.status, ct.title, ct.closed_at, ct.classroom_id, c.title AS class_title
                  FROM classroom_submissions cs
                  INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
                  INNER JOIN classrooms c ON c.id = ct.classroom_id
@@ -1145,7 +1147,8 @@ try {
             notify_users($conn, [$studentId], 'work_unexcused',
                 'Your excuse for ' . $rows[0]['title'] . ' was removed', $rows[0]['class_title'] . ' · ' .
                 ($back === 'missing' ? 'it counts as Missing again' : 'it counts toward your grade again'),
-                'student-classroom', $userId, 'classroom_submission', 'CSUB-' . $rows[0]['id']);
+                'student-classroom/class/' . (int) $rows[0]['classroom_id'] . '/task/' . $taskId,
+                $userId, 'classroom_submission', 'CSUB-' . $rows[0]['id']);
             reply(['ok' => true, 'message' => 'Excuse removed.', 'status' => $back]);
         }
 

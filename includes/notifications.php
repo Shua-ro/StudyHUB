@@ -7,6 +7,7 @@
 //   task_assigned     students in the class     a teacher posted a classroom task
 //   class_post        students in the class     a teacher posted an announcement in the class
 //   work_graded       the student               their submission was graded / regraded
+//   work_due_soon     the student               open work is due within 24 hours (once per student per task, from the deadline sweep)
 //   work_submitted    the class teacher         a student turned in or updated work
 //   student_joined    the class teacher         a student joined with the class code
 //   content_removed   the owner                 an admin removed their file / task / class / note
@@ -52,7 +53,10 @@ function ensure_notifications_table($conn)
          ) ENGINE=InnoDB');
 }
 
-// send one notification to each of $userIds. $link is a page section id (like "student-classroom").
+// send one notification to each of $userIds. $link is a page section id (like "student-classroom"),
+// optionally followed by the item inside it, which the page opens (js/notifications.js, routeFromUrl in js/app.js):
+//   student-classroom/class/12/task/45     teacher-classroom/class/12/tab/people     teacher-submissions/sub/88
+// an old or unknown path after the section just shows the section.
 // the person who caused it never gets notified about their own action.
 function notify_users($conn, array $userIds, string $type, string $title, ?string $body = null,
                       ?string $link = null, ?int $actorId = null, ?string $entityType = null, ?string $entityId = null): void
@@ -119,16 +123,16 @@ function users_allowed_to($conn, string $action, string $targetRole): array
     return $ids;
 }
 
-// the thing is dealt with (e.g. a pending teacher was approved by one admin):
-// mark that notification read for everyone who got it
-function resolve_notifications($conn, string $type, string $entityType, string $entityId): void
+// the thing is dealt with (e.g. a pending teacher was approved by one admin, a join request was
+// handled): mark that notification read for everyone who got it, or only for $userId when given
+function resolve_notifications($conn, string $type, string $entityType, string $entityId, ?int $userId = null): void
 {
     try {
         ensure_notifications_table($conn);
         $stmt = mysqli_prepare($conn,
             'UPDATE notifications SET read_at = NOW()
-             WHERE type = ? AND entity_type = ? AND entity_id = ? AND read_at IS NULL');
-        mysqli_stmt_bind_param($stmt, 'sss', $type, $entityType, $entityId);
+             WHERE type = ? AND entity_type = ? AND entity_id = ? AND read_at IS NULL AND (? IS NULL OR user_id = ?)');
+        mysqli_stmt_bind_param($stmt, 'sssii', $type, $entityType, $entityId, $userId, $userId);
         mysqli_stmt_execute($stmt);
     } catch (Throwable $e) {
         error_log("resolve_notifications($type) failed: " . $e->getMessage());

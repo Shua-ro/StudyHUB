@@ -467,7 +467,7 @@ function correct_grade($conn, array $user, array $in): array
         reply(['ok' => false, 'message' => $denied], 403);
     }
     $found = rows($conn,
-        'SELECT cs.id, cs.status, cs.score, cs.student_id, ct.title, ct.max_score, ct.classroom_id,
+        'SELECT cs.id, cs.task_id, cs.status, cs.score, cs.student_id, ct.title, ct.max_score, ct.classroom_id,
                 c.title AS class_title, c.teacher_id, u.display_name AS student_name
          FROM classroom_submissions cs
          INNER JOIN classroom_tasks ct ON ct.id = cs.task_id
@@ -506,11 +506,13 @@ function correct_grade($conn, array $user, array $in): array
     $body = 'Score ' . $change . ' · Reason: ' . mb_strimwidth($reason, 0, 120, '…');
     notify_users($conn, [(int) $sub['student_id']], 'grade_corrected',
         'Your grade was corrected: ' . $sub['title'], $body,
-        'student-classroom', $actorId, 'classroom_submission', 'CSUB-' . $subId);
+        'student-classroom/class/' . (int) $sub['classroom_id'] . '/task/' . (int) $sub['task_id'],
+        $actorId, 'classroom_submission', 'CSUB-' . $subId);
     if ($sub['teacher_id'] !== null) {
         notify_users($conn, [(int) $sub['teacher_id']], 'grade_corrected',
             'A grade in ' . $sub['class_title'] . ' was corrected', $sub['student_name'] . ', ' . $sub['title'] . ': ' . $body,
-            'teacher-classroom', $actorId, 'classroom_submission', 'CSUB-' . $subId);
+            'teacher-classroom/class/' . (int) $sub['classroom_id'] . '/tab/gradebook',
+            $actorId, 'classroom_submission', 'CSUB-' . $subId);
         flag_at_risk_students($conn, (int) $sub['classroom_id'], $sub['class_title'],
             (int) $sub['teacher_id'], (int) $sub['student_id']);
     }

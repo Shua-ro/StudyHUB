@@ -3954,6 +3954,7 @@ function goToSection(targetId) {
   if (!routingFromUrl && location.hash !== `#${targetId}`) {
     history.pushState(null, "", `#${targetId}`);
   }
+  if (!routingFromUrl) window.routeTarget = null; // a click on the nav isn't a link to an item
 
   // tell lazy-loading sections (like Users) they're showing
   document.dispatchEvent(new CustomEvent("section:shown", { detail: targetId }));
@@ -3970,14 +3971,31 @@ function roleHomeSection() {
 }
 
 // open the page the URL names. pages this role doesn't have (they're removed from the DOM),
-// typos and the logo's #dashboard for teachers/admins all go to the role's home page
+// typos and the logo's #dashboard for teachers/admins all go to the role's home page.
+//
+// the hash is  #section  or  #section/path/to/item, e.g.
+//   #teacher-classroom/class/12/tab/people   #student-classroom/class/12/task/45   #teacher-submissions/sub/88
+// this only opens the section. the rest of the path goes to the page's own script: it is
+// kept in window.routeTarget = { section, path: ["class", "12", ...] } (for scripts that load
+// after this ran) and announced with a "route:path" event. a path a page doesn't understand
+// (an old link) is ignored, so the section just shows.
 function routeFromUrl() {
-  const wanted = decodeURIComponent(location.hash.slice(1));
+  let hash = "";
+  try {
+    hash = decodeURIComponent(location.hash.slice(1));
+  } catch (e) {
+    // a broken % escape in the URL: treated as no page
+  }
+  const parts = hash.split("/");
+  const wanted = parts[0];
   routingFromUrl = true;
   const found = wanted !== "" && goToSection(wanted);
   if (!found) goToSection(roleHomeSection());
   routingFromUrl = false;
-  if (!found && wanted !== "") history.replaceState(null, "", `#${roleHomeSection()}`);
+  if (!found && hash !== "") history.replaceState(null, "", `#${roleHomeSection()}`);
+  const path = found ? parts.slice(1).filter(Boolean) : [];
+  window.routeTarget = path.length ? { section: wanted, path } : null;
+  if (window.routeTarget) document.dispatchEvent(new CustomEvent("route:path", { detail: window.routeTarget }));
 }
 
 window.addEventListener("hashchange", () => {

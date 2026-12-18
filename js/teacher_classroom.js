@@ -26,6 +26,7 @@
     gb: null,           // api/gradebook.php?view=class for the open class: feeds the figures, progress, roster
     gbFilter: "all",    // all | risk | missing
     preselected: false, // another page asked for this class, so the next visit keeps it open
+    route: null,        // a link (#teacher-classroom/class/12/tab/people) waiting for the class list to load
     searchTimer: null,
     searchSeq: 0
   };
@@ -177,6 +178,7 @@
         state.tasks = t.tasks || [];
         state.submissions = t.submissions || [];
         state.loaded = true;
+        takeRoute();
         render();
       })
       .catch(function (err) {
@@ -999,9 +1001,36 @@
 
   // navigation
 
+  // the URL follows the open class and tab (#teacher-classroom/class/12/tab/people), so refresh and
+  // Back keep your place. a new class is a history step, a tab change replaces the current one
+  function syncHash(replace) {
+    var section = $("teacher-classroom");
+    if (!section || section.hidden || !state.openClassId) return;
+    var hash = "#teacher-classroom/class/" + state.openClassId + (state.tab && state.tab !== "stream" ? "/tab/" + state.tab : "");
+    if (location.hash !== hash) history[replace ? "replaceState" : "pushState"](null, "", hash);
+  }
+
+  // a link to a class opens it once the class list is here; one that doesn't match (an old or deleted class) just shows the list
+  function takeRoute() {
+    var r = state.route;
+    state.route = null;
+    if (r && findClass(r.id)) {
+      state.openClassId = String(r.id);
+      state.tab = r.tab;
+    }
+  }
+
+  function routeTo(target) {
+    var p = target && target.section === "teacher-classroom" ? target.path : null;
+    if (!p || p[0] !== "class" || !p[1]) return;
+    state.route = { id: p[1], tab: p[2] === "tab" && TABS.indexOf(p[3]) !== -1 ? p[3] : "stream" };
+    if (state.loaded) { takeRoute(); render(); }
+  }
+
   function openClass(id, tab) {
     state.openClassId = String(id);
     state.tab = tab || "stream";
+    syncHash(false);
     render();
     window.scrollTo({ top: 0 });
     var heading = $("tc-class-title");
@@ -1011,6 +1040,7 @@
   function backToList() {
     var lastId = state.openClassId;
     state.openClassId = null;
+    if (location.hash.indexOf("#teacher-classroom/") === 0) history.pushState(null, "", "#teacher-classroom");
     render();
     var btn = document.querySelector('[data-tc-open="' + lastId + '"]');
     if (btn) btn.focus();
@@ -1018,6 +1048,7 @@
 
   function showTab(name, focus) {
     state.tab = name;
+    syncHash(true);
     TABS.forEach(function (t) {
       var tab = $("tc-tab-" + t);
       var panel = $("tc-panel-" + t);
@@ -1859,8 +1890,12 @@
     loadAll();
   });
 
+  // a link to a class (the bell, a shared URL); on first load the router ran before this script did
+  document.addEventListener("route:path", function (e) { routeTo(e.detail); });
+
   document.addEventListener("DOMContentLoaded", function () {
     bind();
+    routeTo(window.routeTarget);
     var section = $("teacher-classroom");
     if (section && !section.hidden) loadAll();
   });
