@@ -330,6 +330,7 @@
         var students = classStudents(c.id).length;
         var tasks = classTasks(c.id).length;
         var pending = pendingCount(c.id);
+        var waiting = requestsFor(c.id).length;
         var meta = [c.subject, c.section].filter(Boolean).map(esc).join(" · ");
         return (
           '<article class="tc-card">' +
@@ -341,8 +342,9 @@
           '  <dl class="tc-card-stats">' +
           "    <div><dt>Students</dt><dd>" + students + "</dd></div>" +
           "    <div><dt>Tasks</dt><dd>" + tasks + "</dd></div>" +
-          '    <div><dt>To review</dt><dd class="' + (pending ? "tc-attention" : "") + '">' + pending + "</dd></div>" +
+          '    <div><dt>To grade</dt><dd class="' + (pending ? "tc-attention" : "") + '">' + pending + "</dd></div>" +
           "  </dl>" +
+          (waiting ? '  <p class="tc-card-req">' + esc(plural(waiting, "join request")) + " waiting</p>" : "") +
           '  <div class="tc-card-foot">' +
           '    <span class="tc-code" title="Class code">Code <code>' + esc(c.class_code) + "</code></span>" +
           '    <span class="tc-card-go" aria-hidden="true">Open</span>' +
@@ -478,6 +480,24 @@
     showTab(state.tab, false);
   }
 
+  // the next day at 11:59 PM, for <input type="datetime-local">
+  function defaultDeadline() {
+    var d = new Date();
+    d.setDate(d.getDate() + 1);
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T23:59";
+  }
+
+  // the late rule of the class's newest task, so a teacher who always uses one rule sets it once
+  function lastLateRule(classId) {
+    var last = null;
+    classTasks(classId).forEach(function (t) { if (!last || Number(t.id) > Number(last.id)) last = t; });
+    return {
+      late_policy: last && last.late_policy ? last.late_policy : "penalty",
+      late_penalty_pct: last && last.late_penalty_pct != null ? Number(last.late_penalty_pct) : 10
+    };
+  }
+
   function composer(kind, c) {
     if (kind === "post") {
       return (
@@ -508,10 +528,10 @@
       '    <div class="tc-field tc-field--full"><label for="tc-task-title">Title</label>' +
       '      <input id="tc-task-title" name="title" maxlength="150" required placeholder="e.g. Lab exercise 3" /></div>' +
       '    <div class="tc-field"><label for="tc-task-due">Deadline</label>' +
-      '      <input id="tc-task-due" name="due_at" type="datetime-local" required /></div>' +
+      '      <input id="tc-task-due" name="due_at" type="datetime-local" required value="' + defaultDeadline() + '" /></div>' +
       '    <div class="tc-field"><label for="tc-task-max">Points</label>' +
       '      <input id="tc-task-max" name="max_score" type="number" min="1" max="1000" step="1" value="100" required /></div>' +
-      latePolicyFields("tc-task", { late_policy: "penalty", late_penalty_pct: 10 }) +
+      latePolicyFields("tc-task", lastLateRule(c.id)) +
       categoryField("tc-task", c, null) +
       '    <div class="tc-field tc-field--full"><label for="tc-task-desc">Instructions</label>' +
       '      <textarea id="tc-task-desc" name="description" rows="4" required placeholder="What should students submit?"></textarea></div>' +
@@ -626,14 +646,38 @@
     return "late work loses " + Number(t.late_penalty_pct || 0) + "% a day";
   }
 
+  // "Closed" only when late work is refused. a late-penalty task is "Past due" while work is still taken,
+  // and once the penalty has reached 100% a late turn-in is worth 0
+  function pastDueRule(t, d) {
+    var pct = Number(t.late_penalty_pct || 0);
+    if (t.late_policy === "penalty" && pct > 0 && d && !isNaN(d)) {
+      var days = Math.ceil((Date.now() - d) / 86400000);
+      if (days * pct >= 100) return "late work now earns 0";
+    }
+    return lateRule(t);
+  }
+
   function taskMeta(t, closed) {
     var d = dueDate(t.due_at);
     var valid = d && !isNaN(d);
+    var word = t.late_policy === "reject" ? "Closed" : "Past due";
     var when;
     if (!valid) when = closed ? "Closed" : "No deadline";
-    else if (closed) when = "Closed " + (sameDay(d, new Date()) ? "today " + clock(d) : shortDate(d));
+    else if (closed) when = word + " " + (sameDay(d, new Date()) ? "today " + clock(d) : shortDate(d));
     else when = "Due " + longDate(d) + " · " + clock(d);
-    return when + " · " + lateRule(t) + " · " + points(t.max_score);
+    return when + " · " + (closed ? pastDueRule(t, d) : lateRule(t)) + " · " + points(t.max_score);
+  }
+
+  // weighted class: which category the task is in
+  function categoryTag(c, t) {
+    var g = gradingOf(c);
+    if (g.mode !== "weighted") return "";
+    var name = t.category_name;
+    if (!name && t.category_id != null) {
+      var hit = g.categories.filter(function (k) { return String(k.id) === String(t.category_id); })[0];
+      name = hit ? hit.name : "";
+    }
+    return ' <span class="gr-cat-tag' + (name ? "" : " is-none") + '">' + esc(name || "No category") + "</span>";
   }
 
   function taskRow(c, t, classSize) {
@@ -665,7 +709,7 @@
         : "<small>No</small><b>–</b>") +
       "</div>" +
       '<div class="tcw-main"><h4 class="tcw-title">' + esc(t.title) + "</h4>" +
-      '<p class="tcw-meta">' + esc(taskMeta(t, closed)) + "</p>" + files + "</div>" +
+      '<p class="tcw-meta">' + esc(taskMeta(t, closed)) + categoryTag(c, t) + "</p>" + files + "</div>" +
       '<div class="tcw-prog"><p><span>' + esc(left) + "</span>" +
       (right ? '<span class="' + (closed && !st.toGrade ? "is-quiet" : "") + '">' + esc(right) + "</span>" : "") + "</p>" +
       '<div class="tcw-bar" role="img" aria-label="' + st.inCount + " of " + st.total + " turned in" + (st.missing ? ", " + st.missing + " missing" : "") + '">' +
@@ -702,7 +746,7 @@
     };
     box.innerHTML =
       group("Open", tasks.filter(function (t) { return !isClosed(t); })) +
-      group("Closed", tasks.filter(isClosed));
+      group("Past due", tasks.filter(isClosed));
   }
 
   // rendering: people (join requests, then the roster)
@@ -715,7 +759,12 @@
     var total = gb ? gb.assignments.length : classTasks(c.id).length;
 
     // students who entered the code wait here until the teacher lets them in
-    var waitingHtml = requestsFor(c.id).map(function (r) {
+    var waitingList = requestsFor(c.id);
+    var waitingHead = waitingList.length > 1
+      ? '<div class="tcp-req-head"><b>' + esc(plural(waitingList.length, "join request")) + "</b>" +
+        '<button type="button" class="btn btn-primary tc-btn-sm" data-tc-approve-all>Approve all (' + waitingList.length + ")</button></div>"
+      : "";
+    var waitingHtml = waitingHead + waitingList.map(function (r) {
       return (
         '<div class="tcp-req" role="group" aria-label="Join request from ' + esc(r.student_name) + '">' +
         avatar(r.student_name) +
@@ -791,7 +840,7 @@
       '<select id="' + prefix + '-policy" name="late_policy">' +
       opt("penalty", "Accept with a penalty") + opt("accept", "Accept, no penalty") + opt("reject", "Don't accept") +
       "</select></div>" +
-      '<div class="tc-field"><label for="' + prefix + '-pct">Penalty per day late (%)</label>' +
+      '<div class="tc-field" data-tc-pct-field' + (policy === "penalty" ? "" : " hidden") + '><label for="' + prefix + '-pct">Penalty per day late (%)</label>' +
       '<input id="' + prefix + '-pct" name="late_penalty_pct" type="number" min="0" max="100" step="1" value="' +
       esc(String(t.late_penalty_pct != null ? Number(t.late_penalty_pct) : 10)) + '" /></div>'
     );
@@ -842,7 +891,7 @@
     return '<td class="tcg-c" title="' + esc(tip) + '"><div class="tcg-cell">' + body + "</div>" + actions + "</td>";
   }
 
-  // "Closed Dec 5 · −10%/day" / "Due Fri 9:36 am · no late work"
+  // "Past due Dec 5 · −10%/day" / "Closed Dec 5 · no late work" / "Due Fri 9:36 am · no late work"
   function columnNote(a) {
     var d = dueDate(a.due_at);
     var valid = d && !isNaN(d);
@@ -851,7 +900,7 @@
       : "−" + Number(a.late_penalty_pct || 0) + "%/day";
     var when;
     if (!valid) when = a.closed ? "Closed" : "No deadline";
-    else if (a.closed) when = "Closed " + (sameDay(d, new Date()) ? "today " + clock(d) : shortDate(d));
+    else if (a.closed) when = (a.late_policy === "reject" ? "Closed " : "Past due ") + (sameDay(d, new Date()) ? "today " + clock(d) : shortDate(d));
     else when = "Due " + d.toLocaleDateString(undefined, { weekday: "short" }) + " " + clock(d);
     return when + " · " + rule;
   }
@@ -890,8 +939,8 @@
     var uncat = weighted ? Number(data.uncategorized_tasks || 0) : 0;
     var warn = uncat > 0
       ? '<p class="gr-warn" role="status">' + (uncat === 1
-          ? "1 assignment has no category, so it doesn't count. Edit it to pick one."
-          : uncat + " assignments have no category, so they don't count. Edit them to pick one.") + "</p>"
+          ? "1 assignment has no category, so it doesn't count. Open Grading to put it in one."
+          : uncat + " assignments have no category, so they don't count. Open Grading to put them in one.") + "</p>"
       : "";
 
     var rows = data.students.map(function (s) {
@@ -1366,11 +1415,46 @@
       $("gr-rows").innerHTML = rowsHtml();
       $("gr-add").hidden = rows.length >= MAX_CATEGORIES;
       paintTotal();
+      paintAssign();
+    }
+
+    // assignments with no category (or whose category was just removed): the teacher can file them here,
+    // and they are saved together with the categories
+    var cTasks = classTasks(c.id);
+    var assign = {};   // task id -> the category row chosen for it
+
+    function uncategorized() {
+      return cTasks.filter(function (t) {
+        return t.category_id == null || !rows.some(function (r) { return r.id && String(r.id) === String(t.category_id); });
+      });
+    }
+
+    function paintAssign() {
+      var box = $("gr-assign");
+      if (!box) return;
+      var list = mode === "weighted" ? uncategorized() : [];
+      if (!list.length) { box.innerHTML = ""; return; }
+      var named = rows.filter(function (r) { return String(r.name).trim(); });
+      box.innerHTML =
+        '<div class="gr-assign"><h4 class="gr-assign-title">Put existing assignments in a category</h4>' +
+        '<p class="gr-help">' + (list.length === 1 ? "This assignment has" : "These assignments have") +
+        " no category, so they don't count toward the standing until they get one. They are saved together with the categories.</p>" +
+        list.map(function (t) {
+          var opts = '<option value="">' + (named.length ? "No category yet" : "Name a category above first") + "</option>" +
+            rows.map(function (r, i) {
+              var label = String(r.name).trim();
+              if (!label) return "";
+              return '<option value="' + i + '"' + (assign[t.id] === r ? " selected" : "") + ">" + esc(label) + (r.weight ? " (" + esc(r.weight) + "%)" : "") + "</option>";
+            }).join("");
+          return '<div class="gr-assign-row"><label for="gr-as-' + esc(t.id) + '">' + esc(t.title) + "</label>" +
+            '<select id="gr-as-' + esc(t.id) + '" data-gr-assign="' + esc(t.id) + '"' + (named.length ? "" : " disabled") + ">" + opts + "</select></div>";
+        }).join("") + "</div>";
     }
 
     function setMode(m) {
       mode = m;
       $("gr-weighted").hidden = m !== "weighted";
+      paintAssign();
       if (m === "weighted") { var first = $("gr-name-0"); if (first && !first.value) first.focus(); }
     }
 
@@ -1395,6 +1479,7 @@
         GRADING_PRESETS.map(function (p, i) { return '<button type="button" class="gr-preset" data-gr-preset="' + i + '">' + esc(p.label) + "</button>"; }).join("") +
         "</div>" +
         '<p class="gr-help">Missing work counts as 0 in its category. Excused work doesn\'t count. Categories with nothing graded yet are skipped until they have work.</p>' +
+        '<div id="gr-assign"></div>' +
         "</div>" +
         '<fieldset class="gr-set"><legend>Scale</legend>' +
         '<label class="gr-choice"><input type="radio" name="gr-scale" value="percent"' + (scale === "percent" ? " checked" : "") + ' /><span><b>Percentage</b></span></label>' +
@@ -1421,12 +1506,43 @@
           if (r.id) k.id = Number(r.id);
           cats.push(k);
         });
+        var picks = mode === "weighted"
+          ? uncategorized().filter(function (t) { return assign[t.id] && rows.indexOf(assign[t.id]) !== -1 && String(assign[t.id].name).trim(); })
+          : [];
         return post(CLASS_API, { action: "set_grading", id: Number(c.id), mode: mode, scale: scale, categories: cats })
           .then(function (data) {
-            closeDialog();
-            toast(data.message || "Grading saved.");
-            syncOtherPages();
-            return loadAll();
+            // set_grading doesn't take assignments: file each one with update_task, using the ids it just returned
+            var ids = {};
+            ((data.grading && data.grading.categories) || []).forEach(function (k) { ids[String(k.name).trim().toLowerCase()] = k.id; });
+            var filed = 0;
+            var failed = 0;
+            var lastError = "";
+            return picks.reduce(function (chain, t) {
+              return chain.then(function () {
+                var id = ids[String(assign[t.id].name).trim().toLowerCase()];
+                if (!id) { failed++; return null; }
+                return post(TASK_API, {
+                  action: "update_task",
+                  id: Number(t.id),
+                  title: t.title,
+                  description: t.description,
+                  due_at: toLocalInput(t.due_at),
+                  late_policy: t.late_policy,
+                  late_penalty_pct: t.late_penalty_pct,
+                  max_score: t.max_score,
+                  category_id: Number(id),
+                  remove_files: []
+                }).then(function () { filed++; }).catch(function (err) { failed++; lastError = err.message; });
+              });
+            }, Promise.resolve()).then(function () {
+              closeDialog();
+              var msg = data.message || "Grading saved.";
+              if (filed) msg += " " + plural(filed, "assignment") + " put in a category.";
+              if (failed) msg += " " + plural(failed, "assignment") + " could not be moved" + (lastError ? ": " + lastError : ".");
+              toast(msg);
+              syncOtherPages();
+              return loadAll();
+            });
           });
       }
     });
@@ -1436,12 +1552,14 @@
     box.addEventListener("input", function (e) {
       var n = e.target.getAttribute("data-gr-name");
       var w = e.target.getAttribute("data-gr-weight");
-      if (n != null) rows[Number(n)].name = e.target.value;
-      if (w != null) { rows[Number(w)].weight = e.target.value; paintTotal(); }
+      if (n != null) { rows[Number(n)].name = e.target.value; paintAssign(); }
+      if (w != null) { rows[Number(w)].weight = e.target.value; paintTotal(); paintAssign(); }
     });
     box.addEventListener("change", function (e) {
       if (e.target.name === "gr-mode") setMode(e.target.value);
       if (e.target.name === "gr-scale") scale = e.target.value;
+      var pick = e.target.getAttribute && e.target.getAttribute("data-gr-assign");
+      if (pick != null) assign[pick] = e.target.value === "" ? null : rows[Number(e.target.value)];
     });
     box.addEventListener("click", function (e) {
       var b = e.target.closest("button");
@@ -1464,9 +1582,15 @@
         // a category with the same name keeps its id, so its assignments stay in it
         var old = {};
         rows.forEach(function (r) { if (r.id) old[String(r.name).trim().toLowerCase()] = r; });
+        var picked = {};
+        Object.keys(assign).forEach(function (k) { if (assign[k]) picked[k] = String(assign[k].name).trim().toLowerCase(); });
         rows = preset.rows.map(function (p) {
           var prev = old[p[0].toLowerCase()];
           return { id: prev ? prev.id : null, name: p[0], weight: p[1], tasks: prev ? prev.tasks : 0 };
+        });
+        // a choice follows its category by name; one whose name is gone is dropped
+        Object.keys(picked).forEach(function (k) {
+          assign[k] = rows.filter(function (r) { return r.name.toLowerCase() === picked[k]; })[0] || null;
         });
         paint();
       }
@@ -1686,6 +1810,27 @@
         );
       }
 
+      if (el.hasAttribute("data-tc-approve-all") && c) {
+        var queue = requestsFor(c.id);
+        var okCount = 0;
+        var failCount = 0;
+        var lastError = "";
+        el.disabled = true;
+        el.textContent = "Approving…";
+        return queue.reduce(function (chain, r) {
+          return chain.then(function () {
+            return post(CLASS_API, { action: "approve_join", request_id: Number(r.id) })
+              .then(function () { okCount++; })
+              .catch(function (err) { failCount++; lastError = err.message; });
+          });
+        }, Promise.resolve()).then(function () {
+          toast(failCount
+            ? "Approved " + okCount + " of " + queue.length + ". " + lastError
+            : "Approved " + plural(okCount, "student") + ".");
+          return loadAll();
+        });
+      }
+
       if (el.hasAttribute("data-tc-approve") || el.hasAttribute("data-tc-decline")) {
         var approve = el.hasAttribute("data-tc-approve");
         el.disabled = true;
@@ -1802,6 +1947,15 @@
         var link = document.querySelector('.primary-nav a[href="#teacher-submissions"]');
         if (link) link.click();
       }
+    });
+
+    // the penalty per day only means something for "Accept with a penalty"
+    document.addEventListener("change", function (e) {
+      var sel = e.target;
+      if (!sel || !sel.matches || !sel.matches('select[name="late_policy"]')) return;
+      var input = $(String(sel.id).replace(/-policy$/, "-pct"));
+      var field = input && input.closest("[data-tc-pct-field]");
+      if (field) field.hidden = sel.value !== "penalty";
     });
 
     // a click anywhere else closes an open ⋯ menu

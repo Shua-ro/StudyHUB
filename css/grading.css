@@ -100,6 +100,11 @@
   cursor: pointer;
 }
 
+/* the global button rule centres its content and outranks .gr .gr-preset: a short label sat in the middle while a long one wrapped to the left */
+#tc-dialog .gr .gr-preset {
+  justify-content: flex-start;
+}
+
 .gr .gr-preset:hover {
   background: var(--surface-hover);
   color: var(--text);
@@ -310,4 +315,79 @@
   .gr-remove {
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
+}
+
+/* ---------- Teacher: put existing assignments in a category (inside the Grading dialog) ---------- */
+.gr-assign {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.gr-assign-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.gr-assign-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 45%);
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.gr-assign-row label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.gr-assign-row select {
+  width: 100%;
+  min-height: 40px;
+}
+
+/* category on a Classwork row */
+.gr-cat-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.gr-cat-tag.is-none {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--warning);
+  color: var(--warning);
+}
+
+/* ---------- Teacher: join requests ---------- */
+.tc-card-req {
+  margin: 0;
+  padding: 0 22px 12px;
+  color: var(--amber);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.tcp-req-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 12px;
+}
+
+.tcp-req-head b {
+  font-weight: 600;
 }
