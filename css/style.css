@@ -6528,7 +6528,9 @@ body:has(#assistant) #app {
   cursor: pointer;
 }
 #student-classroom .sc-tab:hover { border-color: var(--border-strong); }
-#student-classroom .sc-tab[aria-selected="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+/* the chosen class: the same soft green as other selected things, not a white outline */
+#student-classroom .sc-tab[aria-selected="true"] { border-color: var(--brand); background: var(--brand-soft); }
+#student-classroom .sc-tab[aria-selected="true"] small { color: var(--text-2); }
 #student-classroom .sc-sq {
   flex: none;
   width: 34px;
