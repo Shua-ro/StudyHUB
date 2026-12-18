@@ -7,6 +7,7 @@
 require __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/task_rules.php';   // same date and estimate checks as api/tasks.php
+require_once __DIR__ . '/../includes/tasks.php';   // ensure_task_history_details()
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -104,6 +105,7 @@ function clean_backup($data)
                 'previous' => $h['previousStatus'],
                 'next'     => $h['nextStatus'],
                 'label'    => text($h['actionLabel'] ?? '', 60),
+                'details'  => text($h['details'] ?? '', 500),
                 'at'       => datetime_or_now($h['timestamp'] ?? null),
             ];
         }
@@ -189,6 +191,7 @@ function clean_backup($data)
 
 function replace_user_data($conn, $userId, $clean)
 {
+    ensure_task_history_details($conn);
     // task_history goes with the tasks (cascade)
     // classroom tasks stay: they belong to the class, and keep the student's priority
     foreach (['tasks', 'schedules', 'notes'] as $table) {
@@ -203,8 +206,8 @@ function replace_user_data($conn, $userId, $clean)
                             estimated_minutes, tags, reminder_date, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     $historyStmt = mysqli_prepare($conn,
-        'INSERT INTO task_history (task_id, previous_status, next_status, action_label, changed_at)
-         VALUES (?, ?, ?, ?, ?)');
+        'INSERT INTO task_history (task_id, previous_status, next_status, action_label, details, changed_at)
+         VALUES (?, ?, ?, ?, NULLIF(?, \'\'), ?)');
 
     foreach ($clean['tasks'] as $t) {
         mysqli_stmt_bind_param($taskStmt, 'issssssisss',
@@ -214,8 +217,8 @@ function replace_user_data($conn, $userId, $clean)
         $taskId = mysqli_insert_id($conn);
 
         foreach ($t['history'] as $h) {
-            mysqli_stmt_bind_param($historyStmt, 'issss',
-                $taskId, $h['previous'], $h['next'], $h['label'], $h['at']);
+            mysqli_stmt_bind_param($historyStmt, 'isssss',
+                $taskId, $h['previous'], $h['next'], $h['label'], $h['details'], $h['at']);
             mysqli_stmt_execute($historyStmt);
         }
     }

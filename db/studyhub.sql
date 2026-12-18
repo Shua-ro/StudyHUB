@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS task_history (
   previous_status ENUM('To do','In progress','In review','Done','Archived') NOT NULL,
   next_status     ENUM('To do','In progress','In review','Done','Archived') NOT NULL,
   action_label    VARCHAR(60)     NULL,
+  details         VARCHAR(500)    NULL,   -- what a field edit changed (status rows leave it empty)
   changed_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_history_task (task_id),

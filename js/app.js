@@ -980,7 +980,31 @@ function matchesFilters(task) {
     state.filters.priority === "ALL" ||
     task.priority === state.filters.priority;
 
-  return statusMatches && priorityMatches;
+  return statusMatches && priorityMatches && matchesDueRange(task);
+}
+
+// inclusive due-date range (YYYY-MM-DD strings compare correctly); an empty end is open.
+// tasks with no due date drop out once any end is set. from > to is invalid, so no filtering.
+function matchesDueRange(task) {
+  const from = state.dueFrom || "";
+  const to = state.dueTo || "";
+  if (!from && !to) return true;
+  if (from && to && from > to) return true;
+  if (!task.dueDate) return false;
+  if (from && task.dueDate < from) return false;
+  if (to && task.dueDate > to) return false;
+  return true;
+}
+
+function updateDueRangeError() {
+  const error = document.querySelector("#due-range-error");
+  const from = document.querySelector("#due-from-filter");
+  const to = document.querySelector("#due-to-filter");
+  const bad = Boolean(state.dueFrom && state.dueTo && state.dueFrom > state.dueTo);
+  if (error) error.textContent = bad ? "“Due from” must be on or before “Due to”." : "";
+  [from, to].forEach((el) => {
+    if (el) el.setAttribute("aria-invalid", bad ? "true" : "false");
+  });
 }
 
 function priorityRank(priority) {
@@ -1766,7 +1790,7 @@ function renderArchives() {
                 ${history
                   .map(
                     (entry) =>
-                      `<li>${escapeHTML(new Date(entry.timestamp).toLocaleString())}: ${escapeHTML(entry.previousStatus)} &rarr; ${escapeHTML(entry.nextStatus)} (${escapeHTML(entry.actionLabel)})</li>`,
+                      `<li>${escapeHTML(new Date(entry.timestamp).toLocaleString())}: ${historyEntryText(entry)}</li>`,
                   )
                   .join("")}
               </ol>
@@ -1900,6 +1924,14 @@ function renderEmptyState(records) {
   }
 }
 
+// one line of a task's history: a status change, or a saved edit (the server fills in details)
+function historyEntryText(entry) {
+  if (entry.details) {
+    return `<strong>${escapeHTML(entry.actionLabel || "Edited")}</strong>: ${escapeHTML(entry.details)}`;
+  }
+  return `${escapeHTML(entry.previousStatus)} &rarr; ${escapeHTML(entry.nextStatus)} (${escapeHTML(entry.actionLabel)})`;
+}
+
 function renderDetails() {
   const details = document.querySelector("#task-details");
 
@@ -1937,15 +1969,13 @@ function renderDetails() {
                 <time datetime="${escapeHTML(entry.timestamp)}">${escapeHTML(
                   new Date(entry.timestamp).toLocaleString(),
                 )}</time>:
-                ${escapeHTML(entry.previousStatus)} &rarr; ${escapeHTML(
-                  entry.nextStatus,
-                )} (${escapeHTML(entry.actionLabel)})
+                ${historyEntryText(entry)}
               </li>
             `,
           )
           .join("")}
       </ol>`
-    : "<p>No status changes yet.</p>";
+    : "<p>No changes yet.</p>";
   const editing = state.editingRecord === task.id && canEditTask(task);
   const priorityOptions = ["Low", "Medium", "High"]
     .map(
@@ -3746,6 +3776,13 @@ function openTaskFromSearch(id) {
   const prioritySelect = document.querySelector("#priority-filter");
   if (statusSelect) statusSelect.value = "ALL";
   if (prioritySelect) prioritySelect.value = "ALL";
+  state.dueFrom = "";
+  state.dueTo = "";
+  const dueFromInput = document.querySelector("#due-from-filter");
+  const dueToInput = document.querySelector("#due-to-filter");
+  if (dueFromInput) dueFromInput.value = "";
+  if (dueToInput) dueToInput.value = "";
+  updateDueRangeError();
 
   const index = getVisibleRecords().findIndex((record) => record.id === id);
   state.page = index >= 0 ? Math.floor(index / state.pageSize) + 1 : 1;
@@ -3859,6 +3896,16 @@ bindSelect("#status-filter", (value) => {
 
 bindSelect("#priority-filter", (value) => {
   state.filters.priority = value;
+});
+
+bindSelect("#due-from-filter", (value) => {
+  state.dueFrom = value;
+  updateDueRangeError();
+});
+
+bindSelect("#due-to-filter", (value) => {
+  state.dueTo = value;
+  updateDueRangeError();
 });
 
 bindSelect("#sort-key", (value) => {

@@ -151,12 +151,24 @@ try {
         mysqli_stmt_execute($stmt);
 
         $entityId = 'TASK-' . $taskId;
-        write_audit($conn, $userId, 'UPDATE', 'task', $entityId, describe_task_changes(
+        $changes = describe_task_changes(
             ['title' => $task['title'], 'subject' => $task['subject'], 'description' => $task['description'],
              'due' => $task['due_date'], 'priority' => $task['priority']],
             ['title' => $title, 'subject' => $subject, 'description' => $description,
              'due' => $dueDate, 'priority' => $priority]
-        ));
+        );
+        write_audit($conn, $userId, 'UPDATE', 'task', $entityId, $changes);
+
+        // one history row per save that changed something (the status stays as it is)
+        if ($changes !== 'No changes') {
+            ensure_task_history_details($conn);
+            $details = mb_substr($changes, 0, 500);
+            $stmt = mysqli_prepare($conn,
+                "INSERT INTO task_history (task_id, previous_status, next_status, action_label, details)
+                 VALUES (?, ?, ?, 'Edited', ?)");
+            mysqli_stmt_bind_param($stmt, 'isss', $taskId, $task['status'], $task['status'], $details);
+            mysqli_stmt_execute($stmt);
+        }
         reply(['ok' => true]);
     }
 

@@ -1332,6 +1332,17 @@ function asset(string $path): string
             </div>
 
             <div>
+              <label for="due-from-filter">Due from</label>
+              <input type="date" id="due-from-filter" aria-describedby="due-range-error" />
+            </div>
+
+            <div>
+              <label for="due-to-filter">Due to</label>
+              <input type="date" id="due-to-filter" aria-describedby="due-range-error" />
+              <span id="due-range-error" class="inline-error" aria-live="polite"></span>
+            </div>
+
+            <div>
               <label for="sort-key">Sort by</label>
               <select id="sort-key">
                 <option value="dueDate">Due date</option>

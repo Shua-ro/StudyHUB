@@ -7,9 +7,28 @@ require_once __DIR__ . '/db.php';
 
 require_once __DIR__ . '/class_work.php';
 
+// older databases were created before field edits were kept in the history
+function ensure_task_history_details($conn)
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    $res = mysqli_query($conn, "SHOW COLUMNS FROM task_history LIKE 'details'");
+    $exists = $res && mysqli_num_rows($res) > 0;
+    if ($res instanceof mysqli_result) {
+        mysqli_free_result($res);
+    }
+    if (!$exists) {
+        mysqli_query($conn, 'ALTER TABLE task_history ADD COLUMN details VARCHAR(500) NULL AFTER action_label');
+    }
+}
+
 // all of a user's tasks incl. archived, shaped like app.js expects
 function get_tasks_for_user($conn, $userId, $role = null)
 {
+    ensure_task_history_details($conn);
     ensure_class_rules_schema($conn);   // also moves old class copies out of personal lists
 
     $sql = 'SELECT t.id, t.title, t.subject, t.description, t.due_date, t.priority,
@@ -25,7 +44,7 @@ function get_tasks_for_user($conn, $userId, $role = null)
 
     // status history for those tasks
     $sql = 'SELECT h.task_id, h.previous_status, h.next_status,
-                   h.action_label, h.changed_at
+                   h.action_label, h.details, h.changed_at
             FROM task_history h
             JOIN tasks t ON t.id = h.task_id
             WHERE t.user_id = ?
@@ -44,6 +63,7 @@ function get_tasks_for_user($conn, $userId, $role = null)
             'previousStatus' => $h['previous_status'],
             'nextStatus'     => $h['next_status'],
             'actionLabel'    => $h['action_label'] ?? '',
+            'details'        => $h['details'] ?? '',
         ];
     }
 
