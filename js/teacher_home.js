@@ -145,7 +145,7 @@
       var pill = "";
       var sr = "";
       if (c.pending_requests > 0) {
-        pill = '<b class="nav-n nav-n--new" title="' + esc(c.pending_requests) + ' join request(s)">' + esc(c.pending_requests) + " new</b>";
+        pill = '<b class="nav-n nav-n--new" title="' + esc(c.pending_requests) + ' join request(s)">' + esc(c.pending_requests) + "</b>";
         sr = ", " + c.pending_requests + " join requests";
       } else if (c.to_grade > 0) {
         pill = '<b class="nav-n" title="' + esc(c.to_grade) + ' to grade">' + esc(c.to_grade) + "</b>";

@@ -2663,10 +2663,18 @@ tfoot td {
   font-variant-numeric: tabular-nums;
 }
 
+/* join requests waiting: the number alone on a solid amber dot (the title and the
+   screen-reader text say what it is), so it never wraps next to a long class name */
 .nav-n--new {
   border-color: transparent;
-  background: var(--amber-soft);
-  color: var(--amber);
+  background: var(--amber);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.nav-n {
+  flex: none;
+  white-space: nowrap;
 }
 
 .primary-nav a[aria-current="page"] .nav-n {
