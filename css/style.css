@@ -7112,6 +7112,8 @@ body:has(#assistant) #app {
   font-weight: 400;
   letter-spacing: -0.03em;
   line-height: 1;
+  /* same-width digits, so the count-up doesn't jitter */
+  font-variant-numeric: tabular-nums;
 }
 
 .tt-count i {

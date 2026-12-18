@@ -46,3 +46,30 @@
 @media (prefers-reduced-motion: reduce) {
   .mf-undo-bar { display: none; }
 }
+
+/* ---------- success check (Turned in toast, classroom_tasks.js) ----------
+   the circle pops in, then the tick draws itself */
+#ctask-toast { display: flex; align-items: center; gap: 0.55rem; }
+#ctask-toast[hidden] { display: none; }
+.mf-check { flex: none; width: 20px; height: 20px; }
+.mf-check circle { fill: #2ee59d; transform-origin: center; animation: mf-check-pop 260ms cubic-bezier(.3,1.5,.6,1) both; }
+.mf-check path {
+  fill: none; stroke: #053b2b; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 14; stroke-dashoffset: 14;
+  animation: mf-check-draw 280ms 180ms ease-out forwards;
+}
+@keyframes mf-check-pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes mf-check-draw { to { stroke-dashoffset: 0; } }
+
+/* ---------- bottom message (#app-message, showMessage in app.js) ----------
+   rises in when shown and sinks out when hidden, instead of popping */
+#app-message {
+  transition: opacity 200ms ease, translate 220ms cubic-bezier(.2,.8,.2,1), display 220ms allow-discrete;
+}
+#app-message[hidden] { opacity: 0; translate: 0 12px; }
+@starting-style {
+  #app-message:not([hidden]) { opacity: 0; translate: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-check circle, .mf-check path { animation: none; stroke-dashoffset: 0; }
+}

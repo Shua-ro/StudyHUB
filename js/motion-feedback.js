@@ -177,6 +177,37 @@
     setTimeout(settle, 350);
   };
 
+  // error shake: a short side-to-side shake on the thing that was refused, so the eye
+  // lands on the error. horizontal only, about a third of a second
+  window.motionShake = function (el) {
+    if (!el || !el.animate || reduced()) return;
+    el.animate(
+      [{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" },
+       { transform: "translateX(-4px)" }, { transform: "translateX(3px)" }, { transform: "translateX(0)" }],
+      { duration: 320, easing: "ease-out" }
+    );
+  };
+
+  // count up: the numbers inside `el` run from 0 to their value once, when a figure first
+  // appears (the deadline countdown). only bare digit text nodes move; units stay put
+  window.motionCountUp = function (el, duration) {
+    if (!el || reduced() || document.hidden) return;
+    var nodes = [];
+    el.childNodes.forEach(function (n) {
+      if (n.nodeType === 3 && /^\d+$/.test(n.nodeValue.trim())) nodes.push({ n: n, to: Number(n.nodeValue.trim()) });
+    });
+    if (!nodes.length) return;
+    var ms = duration || 700, start = performance.now();
+    var token = (el.__mfCount = (el.__mfCount || 0) + 1);
+    nodes.forEach(function (o) { o.n.nodeValue = "0"; });
+    (function frame(now) {
+      if (el.__mfCount !== token) return;
+      var t = Math.min(1, (now - start) / ms), e = 1 - Math.pow(1 - t, 3);
+      nodes.forEach(function (o) { if (o.n.isConnected) o.n.nodeValue = String(Math.round(o.to * e)); });
+      if (t < 1) requestAnimationFrame(frame);
+    })(start);
+  };
+
   // ---------- 3. buttons that expand into their form ----------
   // The form is shown by the app's own code (it removes `hidden`). This only animates that moment:
   // a clip grows from the button's footprint to the full form (~250ms). Cancel and Esc shrink it back.

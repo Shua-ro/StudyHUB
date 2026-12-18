@@ -11,6 +11,13 @@
     box.textContent = text;
     box.hidden = !text;
     box.classList.toggle("is-info", type === "info");
+    // a refused log in or sign up gives the form a short shake, so the eye lands on it
+    if (text && type === "error" && form.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      form.animate(
+        ["0", "-6px", "6px", "-4px", "3px", "0"].map((x) => ({ transform: `translateX(${x})` })),
+        { duration: 320, easing: "ease-out" },
+      );
+    }
   }
 
   // why they ended up on the login page (server sets it, see auth.php). unknown codes get ignored

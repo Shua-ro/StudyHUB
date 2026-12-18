@@ -344,6 +344,8 @@
       stack +
       '<div class="tt-rule"><span>Late rule</span><span>' + esc(ruleText(next)) + "</span></div>";
     tick();
+    // the countdown counts up once when the card appears; the 30s ticks after that stay still
+    if (window.motionCountUp) window.motionCountUp($("tt-count"));
   }
 
   // the countdown follows the server clock, so a wrong laptop clock doesn't matter

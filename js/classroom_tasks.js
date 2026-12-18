@@ -193,6 +193,13 @@
       document.body.appendChild(toast);
     }
     toast.textContent = message;
+    // success gets a check that draws itself in (css/motion-feedback.css, .mf-check)
+    if (!isError) {
+      toast.insertAdjacentHTML(
+        "afterbegin",
+        '<svg class="mf-check" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><path d="M6 10.4l2.6 2.6L14 7.6"/></svg>'
+      );
+    }
     toast.style.background = isError ? "#7f1d1d" : "#065f46";
     toast.style.color = "#ecfdf5";
     toast.style.border = isError ? "1px solid #f87171" : "1px solid #2ee59d";
@@ -742,6 +749,7 @@
     } else {
       errEl.style.display = "block";
       errEl.textContent = msg;
+      if (window.motionShake) window.motionShake(errEl);
     }
   }
 
