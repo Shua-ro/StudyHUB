@@ -106,6 +106,7 @@ $readme = "StudyHub full backup\r\n"
 
 log_security_event('BACKUP_DOWNLOADED', $user['id'], null,
     'Full backup (' . count($tables) . " tables, $fileCount uploaded files)");
+mysqli_query($conn, "INSERT INTO app_settings (setting_key, setting_value) VALUES ('last_backup_at', NOW()) ON DUPLICATE KEY UPDATE setting_value = NOW()");
 
 // ---------- send ----------
 

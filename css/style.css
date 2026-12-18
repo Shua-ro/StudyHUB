@@ -10464,3 +10464,59 @@ body.tg-open {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* ==== admin pages: Classes, Overview, System checks (fix wave) ==== */
+/* the teacher select was squeezed to 51-85px by the table; give its column room so a name reads in full */
+.ac-table td[data-label="Teacher"] {
+  min-width: 11rem;
+}
+.ac-table select {
+  width: 100%;
+  min-width: 10.5rem;
+  max-width: 16rem;
+}
+/* System checks: when the deadline check last ran, what it did lately, when the last backup was taken */
+.admin-status-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+.admin-status-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+.admin-status-list > div:first-child {
+  border-top: 0;
+}
+.admin-status-list dt {
+  color: var(--text-3);
+}
+.admin-status-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+/* eight columns in a ~900px card: tighter cell padding so the table fits without a sideways scroll */
+.ac-table th,
+.ac-table td {
+  padding-inline: var(--space-2);
+}
+/* the screen-reader-only "Actions" heading was escaping the scrolling wrapper and widening the page by a few px */
+#admin-classes .table-wrapper {
+  position: relative;
+}
+/* tablet: stack the two row buttons so the table needs less width */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .ac-table .ac-actions {
+    white-space: normal;
+  }
+  .ac-table .ac-actions .btn {
+    display: block;
+    width: 100%;
+    margin: 0 0 var(--space-1);
+  }
+}

@@ -152,7 +152,8 @@
             "<tr>" +
             '<td data-label="Class"><strong>' + esc(c.title) + '</strong><br><small class="section-note">' + meta + "</small></td>" +
             '<td data-label="Teacher"><label class="sr-only" for="ac-assign-' + c.id + '">Teacher for ' + esc(c.title) + "</label>" +
-            '<select id="ac-assign-' + c.id + '" data-ac-assign="' + c.id + '">' + teacherOptions(c.teacher_id) +
+            '<select id="ac-assign-' + c.id + '" data-ac-assign="' + c.id + '" data-ac-title="' + esc(c.title) +
+            '" data-ac-prev="' + (c.teacher_id == null ? "" : c.teacher_id) + '">' + teacherOptions(c.teacher_id) +
             (state.teachers.some(function (x) { return x.id === c.teacher_id; })
               ? "" : '<option value="" selected>' + esc(c.teacher_name || "No active teacher") + "</option>") +
             "</select></td>" +
@@ -200,11 +201,34 @@
         .then(function () { btn.disabled = false; });
     });
 
-    section.addEventListener("change", function (e) {      var sel = e.target.closest("[data-ac-assign]");
+    // moving a class hands over its gradebook and the students' work, so it asks first;
+    // cancelling puts the select back on the current teacher
+    section.addEventListener("change", function (e) {
+      var sel = e.target.closest("[data-ac-assign]");
       if (!sel || !sel.value) return;
-      request(CLASS_API, { action: "assign_teacher", id: Number(sel.getAttribute("data-ac-assign")), teacher_id: Number(sel.value) })
-        .then(function (data) { toast(data.message); return load(); })
-        .catch(function (err) { toast(err.message); load(); });
+      var prev = sel.getAttribute("data-ac-prev") || "";
+      var classTitle = sel.getAttribute("data-ac-title") || "this class";
+      var teacherName = sel.options[sel.selectedIndex].text;
+      var classId = Number(sel.getAttribute("data-ac-assign"));
+      var teacherId = Number(sel.value);
+      if (String(teacherId) === prev) return;
+      sel.disabled = true;
+      window.confirmAction(
+        "Move " + classTitle + " to " + teacherName + "?",
+        teacherName + " gets the gradebook and the students' work, and is told about it. The current teacher loses access.",
+        "Move class"
+      ).then(function (yes) {
+        if (!yes) {
+          sel.value = prev;
+          sel.disabled = false;
+          return;
+        }
+        return request(CLASS_API, { action: "assign_teacher", id: classId, teacher_id: teacherId })
+          .then(function (data) { toast(data.message); return load(); });
+      }).catch(function (err) {
+        toast(err.message);
+        return load();
+      });
     });
 
     section.addEventListener("click", function (e) {
@@ -225,7 +249,8 @@
         $("ac-gradebook").hidden = true;
         return;
       }
-      var del = e.target.closest("[data-ac-delete]");      if (del) {
+      var del = e.target.closest("[data-ac-delete]");
+      if (del) {
         var title = del.getAttribute("data-ac-title");
         var delId = Number(del.getAttribute("data-ac-delete"));
         window.confirmAction("Delete " + title + "?", "Its assignments, submissions and grades are deleted too. This cannot be undone.", "Delete class")

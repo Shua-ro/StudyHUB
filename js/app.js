@@ -473,6 +473,47 @@ function renderSignInChart(days) {
   chart.addEventListener("mouseleave", hide);
 }
 
+// System checks page: when the deadline check last ran and when the last backup was taken
+async function loadSystemStatus() {
+  const error = document.querySelector("#sys-status-error");
+  if (!document.querySelector("#admin-system-status")) return;
+  const when = (value) =>
+    value
+      ? new Date(String(value).replace(" ", "T")).toLocaleString(undefined, {
+          month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+        })
+      : null;
+  try {
+    const response = await fetch("api/admin.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ action: "system_status" }),
+    });
+    const data = await response.json();
+    if (!data.ok) throw new Error(data.message || "Could not load the system status.");
+    setLabel("#sys-sweep-last", when(data.lastSweepAt) ?? "Not yet");
+    const n = data.closed7;
+    setLabel(
+      "#sys-sweep-closed",
+      n === 0
+        ? "Nothing closed"
+        : `${n} assignment${n === 1 ? "" : "s"}, ${data.missing7} piece${data.missing7 === 1 ? "" : "s"} of work marked missing`,
+    );
+    setLabel("#sys-backup-last", when(data.lastBackupAt) ?? "No backup taken yet");
+    if (error) error.hidden = true;
+  } catch (problem) {
+    if (error) {
+      error.textContent = problem.message;
+      error.hidden = false;
+    }
+  }
+}
+
+document.addEventListener("section:shown", (event) => {
+  if (event.detail === "system-checks") loadSystemStatus();
+});
+
 // admin dashboard account counts
 async function loadAdminOverview() {
   const error = document.querySelector("#admin-overview-error");
@@ -513,6 +554,14 @@ async function loadAdminOverview() {
     }
   }
 }
+
+// the Overview is loaded once at sign-in, so it came back with old counts after a class or an
+// account was added elsewhere. Load it again each time the page is shown.
+document.addEventListener("section:shown", (event) => {
+  if (event.detail !== "admin-dashboard" || currentView !== "admin") return;
+  loadAdminOverview();
+  loadAdminReports();
+});
 
 const logoutButton = document.querySelector("#logout-btn");
 
@@ -5205,6 +5254,18 @@ const ACTIVITY_LABELS = {
   IMPORT: "Imported a backup",
   RESET: "Reset their data",
   MODERATION_DELETE: "Removed by an admin",
+  // class work: plain past-tense words, same as the ones above
+  GRADE: "Graded",
+  GRADING: "Changed grading rules",
+  AUTO_CLOSE: "Closed deadline",
+  ASSIGN_TEACHER: "Moved class",
+  SUBMIT: "Turned in",
+  EXCUSE: "Excused work",
+  UNEXCUSE: "Removed an excuse",
+  JOIN_REQUEST: "Asked to join",
+  JOIN_APPROVED: "Approved a join request",
+  JOIN_DECLINED: "Declined a join request",
+  STUDENT_REMOVED: "Removed a student",
 };
 // announcement/settings events get added to SECURITY_LABELS further down
 const SECURITY_LABELS = {
@@ -5251,6 +5312,10 @@ const ALERT_EVENTS = new Set([
 ]);
 
 function personCell(person) {
+  // the deadline check acts on its own: shown as the system, not as a person
+  if (person?.system) {
+    return `<span class="person"><strong>${escapeHTML(person.name)}</strong><span class="user-email">${escapeHTML(person.email)}</span></span>`;
+  }
   if (!person) return `<span class="muted-cell">Not signed in</span>`;
   return `<span class="person"><strong>${escapeHTML(person.name)}</strong>${
     person.email ? `<span class="user-email">${escapeHTML(person.email)}</span>` : ""
@@ -5378,7 +5443,7 @@ function setLogTab(tab) {
       ? "Sign-ins, failed sign-ins and every change to an account. Only Super Admins can see this log."
       : isSuperAdmin
         ? "What everyone did with their tasks, classes and notes."
-        : "What students and teachers did with their tasks, classes and notes.",
+        : "What students, teachers and admins did with their tasks, classes and notes, including class moves and deletes.",
   );
   setLabel("#logs-caption", logsState.tab === "security" ? "Security log" : "Activity log");
 }
@@ -5406,6 +5471,9 @@ function openLogs(tab, userId = 0, userName = "") {
 
 if (document.querySelector("#logs")) {
   document.querySelector("#logs-tab-security").hidden = !isSuperAdmin;
+  // one tab is not a choice: admins only have the activity log, so the tab row is dropped
+  const logTabRow = document.querySelector("#logs .log-tabs");
+  if (logTabRow) logTabRow.hidden = !isSuperAdmin;
   setLogTab("activity");
 
   // scoped: the content dialog and classroom tabs reuse the .log-tabs look

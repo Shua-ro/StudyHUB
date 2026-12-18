@@ -131,7 +131,7 @@ function asset(string $path): string
         data-view="student teacher admin"
       >
         <ul>
-          <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Dashboard</span></a></li>
+          <li data-view="admin"><a href="#admin-dashboard"><svg class="icon" aria-hidden="true"><use href="#i-home" /></svg><span>Overview</span></a></li>
           <li data-view="admin"><a href="#admin-classes"><svg class="icon" aria-hidden="true"><use href="#i-grid" /></svg><span>Classes</span></a></li>
           <li data-view="admin"><a href="#users"><svg class="icon" aria-hidden="true"><use href="#i-users" /></svg><span>Users</span><b class="nav-count" id="nav-reset-count" aria-hidden="true" hidden></b><i class="sr-only" id="nav-reset-count-text"></i></a></li>
           <li data-view="admin"><a href="#logs"><svg class="icon" aria-hidden="true"><use href="#i-activity" /></svg><span>Logs</span></a></li>
@@ -784,6 +784,18 @@ function asset(string $path): string
           <h2 id="system-checks-title">System checks</h2>
           <p class="page-sub">Automated tests of the app's rules, run in your browser</p>
         </header>
+
+        <!-- loadSystemStatus() in app.js fills this from api/admin.php (system_status) -->
+        <section id="admin-system-status" class="content-card" aria-labelledby="admin-system-status-title">
+          <h3 id="admin-system-status-title">Deadline check and backup</h3>
+          <p class="section-note">The deadline check closes assignments once their deadline passes and marks missing work. It runs by itself.</p>
+          <dl class="admin-status-list" aria-live="polite">
+            <div><dt>Deadline check last ran</dt><dd id="sys-sweep-last">Loading…</dd></div>
+            <div><dt>Closed in the last 7 days</dt><dd id="sys-sweep-closed">—</dd></div>
+            <div><dt>Last backup</dt><dd id="sys-backup-last">—</dd></div>
+          </dl>
+          <p id="sys-status-error" class="section-note" role="alert" hidden></p>
+        </section>
 
         <section id="admin-qa" class="content-card" aria-labelledby="admin-qa-title">
           <h3 id="admin-qa-title">Quality assurance</h3>

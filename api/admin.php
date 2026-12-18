@@ -207,6 +207,37 @@ try {
         reply(['ok' => true, 'total' => $total, 'byRole' => $byRole, 'byStatus' => $byStatus]);
     }
 
+    // what the Overview and System checks pages show about the system itself:
+    // when the deadline check last ran, what it did lately, when the last backup was taken
+    if ($action === 'system_status') {
+        require_permission($user, 'reports.view');
+        $setting = function (string $key) use ($conn) {
+            $stmt = mysqli_prepare($conn, 'SELECT setting_value FROM app_settings WHERE setting_key = ?');
+            mysqli_stmt_bind_param($stmt, 's', $key);
+            mysqli_stmt_execute($stmt);
+            $row = mysqli_fetch_row(mysqli_stmt_get_result($stmt));
+            return $row ? $row[0] : null;
+        };
+        // "Deadline passed: 3 marked missing, 2 turned in" is what each automatic close writes
+        $closed = mysqli_fetch_assoc(mysqli_query($conn,
+            "SELECT COUNT(*) AS n, MAX(created_at) AS last_at,
+                    COALESCE(SUM(CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(details, ': ', -1), ' marked', 1) AS UNSIGNED)), 0) AS missing
+             FROM audit_log WHERE action = 'AUTO_CLOSE' AND created_at >= NOW() - INTERVAL 7 DAY"));
+        $backup = $setting('last_backup_at');
+        if ($backup === null) {   // backups taken before the setting existed
+            $backup = mysqli_fetch_row(mysqli_query($conn,
+                "SELECT MAX(created_at) FROM security_log WHERE event = 'BACKUP_DOWNLOADED'"))[0];
+        }
+        reply([
+            'ok'            => true,
+            'lastSweepAt'   => $setting('last_sweep_at'),
+            'closed7'       => (int) $closed['n'],
+            'missing7'      => (int) $closed['missing'],
+            'lastClosedAt'  => $closed['last_at'],
+            'lastBackupAt'  => $backup,
+        ]);
+    }
+
     // user list
     if ($action === 'list_users') {
         require_permission($user, 'users.list');
@@ -351,9 +382,11 @@ try {
         $where = [];
         $types = '';
         $params = [];
-        // admins only get regular users, super admins get everyone
+        // admins see students, teachers and other admins (so class moves and deletes show up);
+        // only super admins see super admin activity
+        $visible = "u.role IN ('student','teacher','admin')";
         if (!$isSuper) {
-            $where[] = "u.role IN ('student','teacher')";
+            $where[] = $visible;
         }
         if (($search = trim((string) ($input['search'] ?? ''))) !== '') {
             $where[] = '(u.display_name LIKE ? OR u.username LIKE ? OR a.details LIKE ? OR a.entity_id LIKE ?)';
@@ -389,11 +422,18 @@ try {
             'targetType' => $r['entity_type'],
             'targetName' => $names[$r['entity_type'] . '|' . $r['entity_id']] ?? null,
             'details' => $r['details'],
-            'user'    => $r['username'] !== null
-                ? ['id' => (int) $r['user_id'], 'name' => $r['display_name'], 'email' => $r['username'], 'role' => role_label($r['role'])]
-                : ['id' => (int) $r['user_id'], 'name' => 'Deleted account', 'email' => '', 'role' => ''],
+            // the deadline check writes under the class teacher's id, but nobody did it: the system did
+            'user'    => $r['action'] === 'AUTO_CLOSE'
+                ? ['id' => 0, 'name' => 'System', 'email' => 'Deadline check', 'role' => '', 'system' => true]
+                : ($r['username'] !== null
+                    ? ['id' => (int) $r['user_id'], 'name' => $r['display_name'], 'email' => $r['username'], 'role' => role_label($r['role'])]
+                    : ['id' => (int) $r['user_id'], 'name' => 'Deleted account', 'email' => '', 'role' => '']),
         ], $log['rows']);
-        $log['types'] = distinct_values($conn, 'SELECT DISTINCT action FROM audit_log ORDER BY action');
+        // the type filter only offers what this viewer can actually see
+        $log['types'] = distinct_values($conn, $isSuper
+            ? 'SELECT DISTINCT action FROM audit_log ORDER BY action'
+            : "SELECT DISTINCT a.action FROM audit_log a INNER JOIN users u ON u.id = a.user_id
+               WHERE $visible ORDER BY a.action");
         reply(['ok' => true] + $log);
     }
 
